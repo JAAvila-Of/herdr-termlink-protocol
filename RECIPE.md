@@ -4,7 +4,7 @@ Una terminal de fósforo verde retro. Toda la
 interfaz va en letra pixelada VT323, hay líneas de barrido en la cabecera y en
 la barra lateral, y al arrancar el rótulo «HERDR INDUSTRIES (TM) TERMLINK
 PROTOCOL» se teclea solo. A la izquierda, un DIRECTORIO en árbol (proyecto ›
-pestaña › terminal) con el logo y el estado de cada agente, las listas FIJADOS
+terminal) con el logo y el estado de cada agente, las listas FIJADOS
 y EN CURSO, un flujo de datos animado y un REGISTRO de eventos. En el centro,
 las terminales en marcos rectos con una cabecera de texto. A la derecha, un
 monitor que se abre a voluntad y enseña en vivo la terminal de otro agente; y
@@ -128,16 +128,13 @@ y 10 px entre sus bloques. De arriba abajo:
     los demás en secundario. Un proyecto plegado lleva al final su estado más
     urgente: `[TRAB...]`, `[BLOQ]` o `[HECHO]` (si está en reposo, nada).
   - De entrada solo está desplegado el proyecto activo; un clic en la fila de
-    cualquier proyecto lo despliega o lo pliega, sin seleccionarlo. Una pestaña
-    **con nombre** tiene fila propia, `├─ nombre`, sin el número, y sus
-    terminales cuelgan de ella con `│  ├─ ` y `│  └─ ` en la última. Si algo de
-    la pestaña está bloqueado, lleva al final un `!` rojo que parpadea. Un clic
-    en su fila la pliega: queda `├▸ nombre (n)`, con n terminales, y su estado
-    más urgente al final en lugar del `!`.
-  - Una pestaña **sin nombre** no tiene fila: sus terminales cuelgan
-    directamente del proyecto con `├─ `. Entre dos pestañas sin nombre seguidas
-    se dibuja una raya tenue de 1 px en `border`, con 24 px de sangría, en una
-    fila de 7 px. Las pestañas guardadas (`settled`) no salen.
+    cualquier proyecto lo despliega o lo pliega, sin seleccionarlo.
+  - Las pestañas no tienen fila, tampoco las que tienen nombre: lo que cuenta es
+    el nombre de cada terminal. Las terminales cuelgan directamente del
+    proyecto con `├─ `. Entre una pestaña y la siguiente se dibuja una raya
+    tenue de 1 px en `border`, con 24 px de sangría, en una fila de 7 px, para
+    que las terminales de una pestaña dividida se vean juntas. Las pestañas
+    guardadas (`settled`) y las que no tienen terminales no salen.
   - La fila de una terminal lleva el logo del harness a 14 px, el título y, a la
     derecha, la etiqueta de estado. El logo es un glifo de un solo color teñido
     del color de la fila, o la imagen tal cual cuando no es de un color. Se
@@ -149,8 +146,8 @@ y 10 px entre sus bloques. De arriba abajo:
   - Cierra el proyecto la fila `└─ [ + pestaña ]`, en color apagado.
   - **Barra de selección**: un bloque de 22 px en color encendido, a todo el
     ancho, detrás de la terminal con foco. El texto de esa fila se invierte.
-    Si ninguna terminal tiene foco, la barra se pone en la fila de la pestaña
-    activa si tiene nombre o, si no, en su primera terminal.
+    Si ninguna terminal tiene foco, la barra se pone en la primera terminal de
+    la pestaña activa.
 - **`> FIJADOS (n)`**: solo aparece si hay alguna terminal fijada. Muestra cuatro
   filas y, si hay más, se desplaza.
 - **`> EN CURSO (n)`**: agentes bloqueados, después los que trabajan y después
@@ -269,9 +266,8 @@ escalonado 70 ms entre una y otra.
   `global`, con el formato `Ctrl+Shift+M` o `Alt+Shift+←`. Si la acción no tiene
   tecla, el aviso sale sin paréntesis.
   El de trabajando no se pulsa. Los botones de ventana minimizan, maximizan y cierran.
-- **DIRECTORIO.** Los padres solo se pliegan y despliegan: un proyecto o una
-  pestaña con nombre no cambian lo que tienes delante (así un clic no deshace
-  una pestaña dividida). Solo una terminal abre algo: selecciona su pestaña,
+- **DIRECTORIO.** Un proyecto solo se pliega y despliega: no cambia lo que
+  tienes delante (así un clic no deshace una pestaña dividida). Solo una terminal abre algo: selecciona su pestaña,
   también de otro proyecto, y enfoca su panel. Con el mosaico abierto, si la
   terminal está en él, solo le da el teclado en su casilla; si no, guarda el
   mosaico, lo quita y va a su panel (`kit.js:goToTarget`). `[ + pestaña ]`, solo bajo el
@@ -701,8 +697,9 @@ en [docs/receta-detalle.md](docs/receta-detalle.md).
 - Al cambiar al layout, el rótulo se teclea, suena `boot`, el subtítulo dice
   `ACCESO CONCEDIDO` y luego `ENTER COMMAND`, y las filas del árbol aparecen
   una tras otra.
-- Una pestaña sin nombre no tiene fila y sus terminales cuelgan del proyecto.
-  Al renombrarla aparece `├─ nombre` con sus terminales debajo.
+- Ninguna pestaña tiene fila y sus terminales cuelgan del proyecto. Al
+  renombrar una pestaña, el DIRECTORIO no cambia; al renombrar una terminal,
+  su fila enseña el nombre nuevo.
 - Un agente trabajando sale con su logo y `[TRAB...]` animado en el
   DIRECTORIO, en EN CURSO y en la cabecera de su panel, enciende una celda de
   `TRABAJANDO` y acelera el flujo de datos.
@@ -711,9 +708,8 @@ en [docs/receta-detalle.md](docs/receta-detalle.md).
   en la línea de comando.
 - Un proyecto plegado con un agente trabajando muestra `[TRAB...]` en su fila.
 - Un clic en un proyecto que no es el activo lo despliega sin cambiar de
-  proyecto, y otro lo pliega; lo mismo con el activo. Un clic en una pestaña con
-  nombre la pliega a `├▸ nombre (n)`. Con una pestaña dividida a la vista, esos
-  clics no la tocan; un clic en una terminal de otro proyecto va a ella.
+  proyecto, y otro lo pliega; lo mismo con el activo. Con una pestaña dividida
+  a la vista, esos clics no la tocan; un clic en una terminal de otro proyecto va a ella.
 - Un clic en una fila de EN CURSO abre el monitor con esa terminal en vivo y
   la fila se invierte; otro clic lo cierra; un doble clic va a su panel.
   `[◄]`, `[►]`, `[IR]`, `[X]`, Ctrl+Shift+M, Alt+Shift+←/→ y Ctrl+Shift+I hacen

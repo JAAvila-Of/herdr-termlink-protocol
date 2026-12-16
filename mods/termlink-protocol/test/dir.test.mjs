@@ -28,7 +28,7 @@ test("paneEntry: sin logo conserva el prefijo de texto para no perder el harness
 
 const shape = (rows) => rows.map((r) => [r.kind, r.branch ?? "", r.text ?? ""]);
 
-test("spaceRows: pestaña sin nombre no tiene fila; sus terminales cuelgan del proyecto", () => {
+test("spaceRows: una pestaña no tiene fila; sus terminales cuelgan del proyecto", () => {
   const s = { tabs: [tab("t1", 1, { active: true })] };
   const ps = [pane("p1", "t1", claude, "Layout"), pane("p2", "t1", pwsh)];
   assert.deepEqual(shape(spaceRows(s, ps)), [
@@ -37,36 +37,31 @@ test("spaceRows: pestaña sin nombre no tiene fila; sus terminales cuelgan del p
   ]);
 });
 
-test("spaceRows: pestaña con nombre lleva fila solo con el nombre, sin número", () => {
+test("spaceRows: tampoco la pestaña con nombre tiene fila; manda el nombre de la terminal", () => {
   const s = { tabs: [tab("t1", 1, { name: "api" })] };
   const ps = [pane("p1", "t1", claude, "A"), pane("p2", "t1", claude, "B")];
   assert.deepEqual(shape(spaceRows(s, ps)), [
-    ["tab", "├─ ", "api"],
-    ["pane", "│  ├─ ", "A"],
-    ["pane", "│  └─ ", "B"],
+    ["pane", "├─ ", "A"],
+    ["pane", "├─ ", "B"],
   ]);
 });
 
-test("spaceRows: una línea separa dos pestañas sin nombre seguidas; tras una con nombre basta la sangría", () => {
+test("spaceRows: una línea separa cada pestaña de la siguiente, tenga nombre o no", () => {
   const s = { tabs: [tab("t1", 1), tab("t2", 2), tab("t3", 3, { name: "web" }), tab("t4", 4)] };
   const ps = [pane("p1", "t1", claude, "A"), pane("p2", "t2", claude, "B"), pane("p3", "t3", claude, "C"), pane("p4", "t4", claude, "D")];
-  assert.deepEqual(spaceRows(s, ps).map((r) => r.kind), ["pane", "sep", "pane", "tab", "pane", "pane"]);
+  assert.deepEqual(spaceRows(s, ps).map((r) => r.kind), ["pane", "sep", "pane", "sep", "pane", "sep", "pane"]);
+});
+
+test("spaceRows: una pestaña sin terminales no deja línea suelta", () => {
+  const s = { tabs: [tab("t1", 1), tab("t2", 2), tab("t3", 3)] };
+  const ps = [pane("p1", "t1", claude, "A"), pane("p3", "t3", claude, "C")];
+  assert.deepEqual(spaceRows(s, ps).map((r) => r.kind), ["pane", "sep", "pane"]);
 });
 
 test("spaceRows: se saltan las pestañas guardadas (settled)", () => {
   const s = { tabs: [{ ...tab("t1", 1), settled: true }, tab("t2", 2)] };
   const ps = [pane("p1", "t1", claude, "A"), pane("p2", "t2", claude, "B")];
   assert.deepEqual(shape(spaceRows(s, ps)), [["pane", "├─ ", "B"]]);
-});
-
-test("spaceRows: una pestaña con nombre plegada deja su fila, marcada, y esconde sus terminales", () => {
-  const s = { tabs: [tab("t1", 1, { name: "api" }), tab("t2", 2)] };
-  const ps = [pane("p1", "t1", claude, "A"), pane("p2", "t1", claude, "B"), pane("p3", "t2", claude, "C")];
-  const rows = spaceRows(s, ps, new Map([["t1", false]]));
-  assert.deepEqual(shape(rows), [["tab", "├─ ", "api"], ["pane", "├─ ", "C"]]);
-  assert.equal(rows[0].folded, true);
-  assert.equal(rows[0].count, 2);
-  assert.equal(spaceRows(s, ps).find((r) => r.kind === "tab").folded, false);
 });
 
 test("isOpen: sin tocar, abierto lo que herdr enseña; un clic manda sobre eso", () => {

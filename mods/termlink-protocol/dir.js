@@ -1,10 +1,9 @@
 // Lógica pura del DIRECTORIO (proyecto › terminales), sin imports para poder
 // probarla con node --test (mods/termlink-protocol/test/dir.test.mjs).
 //
-// Una pestaña sin nombre no tiene fila: sus terminales cuelgan del proyecto y
-// una línea tenue separa dos pestañas así seguidas. Una con nombre lleva fila
-// con el nombre, sin el número. Cada terminal se ve como logo del harness más
-// su título.
+// Ninguna pestaña tiene fila, tenga nombre o no: sus terminales cuelgan del
+// proyecto y una línea tenue separa una pestaña de la siguiente. Cada terminal
+// se ve como logo del harness más su título.
 
 /** Logo y texto de un panel. Sin logo, el texto conserva el nombre del programa. */
 export function paneEntry(p) {
@@ -33,22 +32,15 @@ export function paneHead(p, spaceName) {
   return spaceName ? { ...e, text: `${spaceName} · ${e.text}` } : e;
 }
 
-/** Filas de un proyecto abierto: { kind: "tab" | "pane" | "sep", tab, pane?, branch?, text? }.
+/** Filas de un proyecto abierto: { kind: "pane" | "sep", tab, pane?, branch?, text? }.
  *  La fila "[ + pestaña ]" que cierra el proyecto la pone quien llama. */
-export function spaceRows(space, panes, open = new Map()) {
+export function spaceRows(space, panes) {
   const out = [];
   for (const t of space.tabs) {
     if (t.settled) continue;
     const ps = panes.filter((p) => p.tab === t.id);
-    if (t.named) {
-      // Plegada por un clic en su fila: queda la fila, sin sus terminales.
-      const folded = !isOpen(open, t.id, true);
-      out.push({ kind: "tab", tab: t, branch: "├─ ", text: t.name, folded, count: ps.length });
-      if (folded) continue;
-      ps.forEach((p, k) => out.push({ kind: "pane", tab: t, pane: p, branch: `│  ${k === ps.length - 1 ? "└─" : "├─"} `, ...paneEntry(p) }));
-      continue;
-    }
-    if (out.length && out[out.length - 1].kind === "pane" && !out[out.length - 1].tab.named) out.push({ kind: "sep", tab: t });
+    if (!ps.length) continue;
+    if (out.length) out.push({ kind: "sep", tab: t });
     for (const p of ps) out.push({ kind: "pane", tab: t, pane: p, branch: "├─ ", ...paneEntry(p) });
   }
   return out;
@@ -61,7 +53,7 @@ export function foldedStatus(space, open = space.active) {
 }
 
 /** ¿Desplegado? Lo que diga el último clic en su fila (`open`, id → bool) o,
- *  sin clic, `byDefault` (el proyecto activo, las pestañas con nombre). */
+ *  sin clic, `byDefault` (el proyecto activo). */
 export function isOpen(open, id, byDefault) {
   return open.has(id) ? open.get(id) : byDefault;
 }

@@ -18,7 +18,7 @@ test("demoWorld: hay de todo en EN CURSO y FIJADOS, y el árbol se pinta", () =>
   assert.ok(enCurso(w.agents).length >= 4);
   assert.equal(fijados(w.agents).length, 1);
   const rows = spaceRows(w.spaces[0], w.panes);
-  assert.ok(rows.some((r) => r.kind === "tab" && r.text === "api"));
+  assert.ok(rows.every((r) => r.kind === "pane" || r.kind === "sep"));
   assert.ok(rows.filter((r) => r.kind === "pane").length >= 4);
   assert.match(agentEntry(w.agents[0]).text, /^tienda-web · /);
 });

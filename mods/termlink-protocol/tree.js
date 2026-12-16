@@ -1,4 +1,4 @@
-// Barra lateral, de arriba abajo: el DIRECTORIO (espacio › pestaña › terminal)
+// Barra lateral, de arriba abajo: el DIRECTORIO (espacio › terminal)
 // con la barra de selección que se desliza; FIJADOS (terminal.pin, siempre a la
 // vista aunque estén paradas) y EN CURSO (trabajando, bloqueados o recién
 // terminados), donde un clic abre el agente en el monitor (otra vez, lo cierra)
@@ -111,9 +111,9 @@ export default class Tree {
 
   // ---- filas del árbol
 
-  /** Los padres (proyecto, pestaña con nombre) solo se pliegan y despliegan al
-   *  pulsarlos; abrir algo es cosa de las filas de terminal. Así un clic en un
-   *  padre no cambia lo que tienes delante (ni deshace una división). */
+  /** Un proyecto solo se pliega y despliega al pulsarlo; abrir algo es cosa de
+   *  las filas de terminal. Así un clic en él no cambia lo que tienes delante
+   *  (ni deshace una división). */
   rows() {
     const out = [];
     const fold = (id, byDefault) => (cx) => { toggleOpen(this.open, id, byDefault); cx.notify(); };
@@ -129,20 +129,9 @@ export default class Tree {
       });
       if (!open) return;
       const activeTab = s.active ? s.tabs.find((t) => t.active) : null;
-      for (const r of spaceRows(s, all, this.open)) {
+      for (const r of spaceRows(s, all)) {
         const t = r.tab;
         if (r.kind === "sep") { out.push({ key: `sep-${t.id}`, sep: true }); continue; }
-        if (r.kind === "tab") {
-          // Plegada, enseña cuántas terminales guarda y el estado más urgente.
-          out.push({
-            key: `t-${t.id}`, branch: r.folded ? "├▸ " : r.branch, label: r.folded ? `${r.text} (${r.count})` : r.text,
-            tone: s.active && t.active ? "fg" : "mid",
-            mark: !r.folded && t.status === "blocked" ? "!" : null, status: r.folded ? spaceStatus(t) : null,
-            click: fold(t.id, true),
-          });
-          if (r.folded && s.active && t.active && sel < 0) sel = out.length - 1;
-          continue;
-        }
         const p = r.pane;
         out.push({
           key: `p-${p.pane}`, branch: r.branch, label: r.text, icon: r.icon, tint: r.tint,
@@ -153,7 +142,7 @@ export default class Tree {
         });
         if (foc?.pane === p.pane) sel = out.length - 1;
         // Sin foco reconocible, la primera terminal de la pestaña activa sin fila propia.
-        else if (sel < 0 && t === activeTab && !t.named) sel = out.length - 1;
+        else if (sel < 0 && t === activeTab) sel = out.length - 1;
       }
       // El menú de herdr crea en el proyecto activo: solo cuelga de ese.
       if (s.active) out.push({

@@ -111,8 +111,9 @@ Rehazlas cuando cambie el aspecto.
 - Lógica pura (sin imports de herdr) en `dir.js`, `live.js` y `chatter.js`,
   con tests; los roles solo dibujan.
 - Toda etiqueta de agente es logo del harness + título (`agentEntry` en `dir.js`):
-  `svg(icon)` teñido si `tint`, si no `image(icon)`. Una pestaña sin nombre no
-  tiene fila en DIRECTORIO.
+  `svg(icon)` teñido si `tint`, si no `image(icon)`. Ninguna pestaña tiene
+  fila en DIRECTORIO, tampoco las que tienen nombre (2026-12-16): lo que importa
+  es el nombre de la terminal; una raya tenue separa una pestaña de la siguiente.
 - Paleta "fósforo con acentos": casi todo verde, pero rojo y amarillo conservan
   tono para errores, avisos y diffs. El tema claro sigue la misma idea con tinta
   verde oscura sobre papel; la imagen de barrido (negra) se cubre con un velo del

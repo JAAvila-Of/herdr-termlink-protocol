@@ -33,7 +33,7 @@ export function paneHead(p, spaceName) {
 }
 
 /** Filas de un proyecto abierto: { kind: "pane" | "sep", tab, pane?, branch?, text? }.
- *  La fila "[ + pestaña ]" que cierra el proyecto la pone quien llama. */
+ *  La fila "[ + terminal ]" que cierra el proyecto la pone quien llama. */
 export function spaceRows(space, panes) {
   const out = [];
   for (const t of space.tabs) {

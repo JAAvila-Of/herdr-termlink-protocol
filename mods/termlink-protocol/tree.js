@@ -146,7 +146,7 @@ export default class Tree {
       }
       // El menú de herdr crea en el proyecto activo: solo cuelga de ese.
       if (s.active) out.push({
-        key: `new-${s.id}`, branch: "└─ ", label: "[ + pestaña ]", tone: "dim",
+        key: `new-${s.id}`, branch: "└─ ", label: "[ + terminal ]", tone: "dim",
         click: () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }),
       });
     });

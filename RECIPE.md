@@ -143,7 +143,7 @@ y 10 px entre sus bloques. De arriba abajo:
     o en un shell, se ve el nombre del programa. Sin logo, el texto es
     `programa · título`. Las filas de la pestaña activa van en color encendido
     y el resto en secundario. Las ramas `├─` van en color apagado.
-  - Cierra el proyecto la fila `└─ [ + pestaña ]`, en color apagado.
+  - Cierra el proyecto la fila `└─ [ + terminal ]`, en color apagado.
   - **Barra de selección**: un bloque de 22 px en color encendido, a todo el
     ancho, detrás de la terminal con foco. El texto de esa fila se invierte.
     Si ninguna terminal tiene foco, la barra se pone en la primera terminal de
@@ -270,7 +270,7 @@ escalonado 70 ms entre una y otra.
   tienes delante (así un clic no deshace una pestaña dividida). Solo una terminal abre algo: selecciona su pestaña,
   también de otro proyecto, y enfoca su panel. Con el mosaico abierto, si la
   terminal está en él, solo le da el teclado en su casilla; si no, guarda el
-  mosaico, lo quita y va a su panel (`kit.js:goToTarget`). `[ + pestaña ]`, solo bajo el
+  mosaico, lo quita y va a su panel (`kit.js:goToTarget`). `[ + terminal ]`, solo bajo el
   proyecto activo porque el menú crea allí, abre el menú de nuevo de Herdr como ventana emergente de
   250×512 px. `[<]` pliega la barra a riel de 58 px y `[>]` la devuelve al ancho
   que tenía (300 px la primera vez).
@@ -516,7 +516,7 @@ Herdr. Con la demo activa, la cabecera, el DIRECTORIO, el riel, FIJADOS, EN
 CURSO, el flujo, el REGISTRO, el monitor y la línea de comando enseñan un mundo
 inventado en lugar del real. Los clics en las filas del DIRECTORIO, del riel, de
 FIJADOS y de EN CURSO y en el contador BLOQUEADOS solo suenan, sin hacer nada,
-y el mosaico no se abre (`[ + pestaña ]` sí abre el menú). El mundo inventado
+y el mosaico no se abre (`[ + terminal ]` sí abre el menú). El mundo inventado
 es este:
 
 - `tienda-web` (rama `main`), desplegado. Tiene la pestaña `api` con `claude`

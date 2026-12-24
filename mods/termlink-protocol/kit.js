@@ -414,9 +414,10 @@ export function openPrompt() {
   promptInput?.focus();
 }
 
-/** Opciones para lo escrito, con los proyectos, terminales y escenas de ahora. */
-export function promptChoices(text) {
-  return choices(text, { targets: targets(wSpaces(), wPanes(), paneEntry), scenes: scenes().map((s) => s.name) });
+/** Opciones para lo escrito, con los proyectos, terminales y escenas de ahora
+ *  y lo que espera respuesta (`asks`, de cmd.js). */
+export function promptChoices(text, asks = []) {
+  return choices(text, { targets: targets(wSpaces(), wPanes(), paneEntry), scenes: scenes().map((s) => s.name), asks });
 }
 
 /** Ejecuta una opción de promptChoices: una orden, una escena o ir a algo. */

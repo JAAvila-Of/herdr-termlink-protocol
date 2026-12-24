@@ -44,37 +44,165 @@ recetas de más de 64 KB.
   en el que el texto de reposo sufre fallos de señal: de 1 a 3 letras cambiadas
   por basura durante 50 a 140 ms. El cursor se queda fijo mientras algo se
   escribe, se anima o se borra, y parpadea (1060 ms) en reposo o mientras se lee.
-  - Transmisiones normales: búsqueda de canales (`BUSCANDO CANALES…`,
+  - Ruido de la máquina (`chatter.js`): búsqueda de canales (`BUSCANDO CANALES…`,
     `CH 07 · SIN PORTADORA`, `CANAL 07 ABIERTO · 2400 BAUDIOS`), paquetes
     (`RX PAQUETE #0412 · 256 B · CRC 0x3F2A OK`, con número siempre creciente),
     sondeos a terminales reales (`SONDEO t3 · proyecto · título…`,
     `ACK t3 · 42 ms · TRABAJANDO 5 MIN`), inventario (`INVENTARIO · 3 PROYECTOS ·
-    4 AGENTES · 2 TRABAJANDO`), señal débil, mensajes cifrados que a veces
-    nombran a un agente real, barras de progreso `▰▱` que avanzan a trompicones
-    (el 12 % falla y acaba en rojo), barridos de frecuencia, volcados
-    hexadecimales, autodiagnóstico y retransmisiones a un proyecto real.
-  - Transmisiones con datos que sirven (un clic en ellas lleva al agente):
+    4 AGENTES · 2 TRABAJANDO`), señal débil, barras de progreso `▰▱` que avanzan
+    a trompicones (el 12 % falla y acaba en rojo), barridos de frecuencia,
+    volcados hexadecimales, autodiagnóstico y retransmisiones a un proyecto real.
+    Descubrimientos (peso 3, uno cada 90 min como mucho): escáner, `NUEVO
+    DESCUBRIMIENTO · PLANETA «Orvenze I»` (sistemas, planetas, lunas, flora,
+    fauna, minerales; un sistema puede llevar el nombre de un proyecto), número
+    de archivo que solo sube, nunca dos con el mismo nombre y de 10 a 150
+    créditos al saldo.
+  - Ruido con datos que sirven (un clic en ellas lleva al agente):
     `SEÑAL PERSISTENTE ▸ proyecto · tarea · 12 MIN ESPERANDO RESPUESTA` en rojo
     cuando alguien lleva 5 min o más bloqueado (peso 4); los subagentes que
     herdr ve en cada terminal (`records` de `terminals()`), `SUBPROCESO A602 ▸
     proyecto · tarea…` y `«Task 7 implementer» · TRABAJANDO` (peso 3); y la
     carga, `TRÁFICO ALTO · 4 ENLACES ACTIVOS · PRIORIDAD ALTA` con 3 o más
     trabajando o `CANALES EN CALMA · 3 NODOS A LA ESPERA` con todos quietos.
-  - Mensajes misteriosos: van siempre solos en su ráfaga. Pesan 2 de 37 de día y
-    8 de 43 entre las 00:00 y las 06:00. Empiezan con un origen dudoso
-    (`TRANSMISIÓN ENTRANTE · ORIGEN DESCONOCIDO`), traen un cuerpo como
-    `«NO ESTÁS SOLO EN ESTE CANAL»`, `«SON LAS 03:12. ¿POR QUÉ SIGUES
-    DESPIERTO?»`, `«HAY ALGO MÁS EN PROYECTO»` o `«CUENTO 5 AGENTES. DEBERÍAN SER
-    4.»` (o una estación de números que dicta cifras una a una y acaba en
-    `… REPITO`) y se cierran con `…SILENCIO EN TODOS LOS CANALES` o algo
-    parecido. Mientras se leen, el texto tiembla: cada 0,25 a 0,9 s cambian
-    letras durante 60 a 170 ms. Nunca se repite dos veces seguidas el mismo.
-  - El misterio pesa 2 más si nadie trabaja, y a veces sabe cuánto lleva un
-    agente abierto (`«t9 LLEVA 3 H EN LÍNEA. NO HA DORMIDO»`, a partir de 2 h,
-    con `created_ms` de `terminals()`). Uno de cada cuatro es la **Estación 7**,
-    una emisión por entregas que cuenta una historia en 6 partes, una cada vez
-    y en orden (`ESTACIÓN 7 · EMISIÓN POR ENTREGAS · PARTE 2/6`, la parte y
-    `CONTINUARÁ · MISMA FRECUENCIA`); al acabar, vuelve a empezar.
+  - **Mensajes de fuera** (`mensajes.js`), aparte del ruido y con su propio
+    reloj (`snap.now`). Tras uno, el siguiente llega: el 15 % de las veces de 1
+    a 5 min después (racha), otro 15 % de 1 a 3 h después (nadie emite), y si
+    no, tras una espera exponencial de media 40 min (20 de 00:00 a 06:00; ×0,8
+    sin nadie trabajando, ×1,25 con 3 o más), entre 4 y 90 min. El primero,
+    de 2 a 8 min tras instalar. Cada mensaje va solo en su ráfaga, con sus
+    líneas marcadas `msg`: lo real que llegue mientras espera detrás, no lo
+    corta. Si el siguiente tocaba hace más de 15 min (ventana oculta o
+    cerrada), se cuentan los que habrían llegado, se guardan los 4 últimos y
+    sale `3 MENSAJES EN EL BÚFER · EL PRIMERO, HACE 2 H · 5 SE PERDIERON`;
+    luego cada uno, uno por ráfaga, con `BÚFER · RECIBIDO HACE 40 MIN`
+    delante si llegó hace más de 10 min. Antes que un mensaje nuevo va lo que
+    ya tocaba: lo que estaba en camino (acuses, fragmentos), el tiempo
+    (tormentas) y los hilos que siguen.
+    - Sueltos, con lo que espera cada uno antes de repetirse: misterio (peso
+      1,5; 6 de madrugada; +1,5 con todos quietos; 15 min), emisión por
+      entregas (0,6; 1,5 de madrugada; 3 h), nota de viajero (3; 15 min),
+      lengua ajena (4; 8 min), boletín de un gremio (1,6; 30 min),
+      conversación captada entre dos naves (1,6; 10 min) y previsión de
+      tormenta (0,5; 4 h). Sin reloj (tests, demo), de vez en cuando uno
+      suelto (7 % de las ráfagas; 16 % de madrugada; +3 % con todos quietos).
+    - **El mundo** sale de `st.seed`: el puerto (`PUERTO LISEL`), seis lugares
+      más (`FARO KAMO`, `ASTILLERO TEKSU`…), tres gremios y un cinturón. Los
+      nombres se repiten de un mensaje a otro: los boletines hablan de esos
+      lugares y los viajeros van y vienen entre ellos.
+    - **Viajeros**: cinco de siempre, con nombre fijo y ruta: salen de un sitio
+      hacia otro (`«SALGO DE FARO KAMO HACIA PUERTO LISEL. …»`), van de camino
+      y llegan, y lo cuentan en ese orden. La primera nota dice cuándo la dejó
+      (`NOTA DE ORVEN · DEJADA EL 02.12 19:44`), las siguientes llevan la
+      cuenta (`NOTA 3 DE ORVEN · LA ANTERIOR, HACE 2 DÍAS`). A veces, un
+      desconocido. Firma y `21 LA MARCARON ÚTIL`; a veces nombran un proyecto,
+      una terminal o tu nave.
+    - **Misterio**: empieza con un origen dudoso (`TRANSMISIÓN ENTRANTE ·
+      ORIGEN DESCONOCIDO`), trae un cuerpo como `«NO ESTÁS SOLO EN ESTE
+      CANAL»`, `«SON LAS 03:12. ¿POR QUÉ SIGUES DESPIERTO?»`, `«HAY ALGO MÁS EN
+      PROYECTO»`, `«t9 LLEVA 3 H EN LÍNEA. NO HA DORMIDO»` (a partir de 2 h,
+      con `created_ms`) o `«CUENTO 5 AGENTES. DEBERÍAN SER 4.»` (o una estación
+      de números que dicta cifras una a una y acaba en `… REPITO`) y se cierra
+      con `…SILENCIO EN TODOS LOS CANALES` o algo parecido. Mientras se lee, el
+      texto tiembla: cada 0,25 a 0,9 s cambian letras durante 60 a 170 ms.
+      Nunca el mismo dos veces seguidas.
+    - **Emisiones por entregas** (`SERIALS`): cuatro historias de 6 partes
+      (la Estación 7, el farero, la cocinera de un carguero, el cartógrafo),
+      una parte cada vez y en orden (`EL FARERO · EMISIÓN POR ENTREGAS · PARTE
+      2/6`, la parte que tiembla y `CONTINUARÁ · MISMA FRECUENCIA`); acabada
+      una, la siguiente, y tras la última, vuelta a empezar.
+    - **Boletines** (`BOLETÍN · GREMIO KAMOR · CIFRADO`, `DESCIFRANDO CON CLAVE
+      0x3F2A…`): precios, muelles cerrados, rutas, recompensas, un proyecto
+      real que sigue activo. La **previsión** anuncia una tormenta `HACIA LAS
+      19:40`, y llega a esa hora (`TORMENTA DE INTERFERENCIAS · LA ANUNCIADA`);
+      mientras tanto no hay otra por sorpresa.
+    - **Lengua ajena** (`lengua.js`): una lengua generada desde la semilla de
+      la instalación: fonética, unas 270 raíces (sustantivos, verbos,
+      adjetivos, pronombres, cantidades, sí y no), orden de la frase (SVO, SOV
+      o VSO), dónde va el adjetivo, un afijo de plural, otro de pasado, una
+      partícula de pregunta y compuestos «A DE B» (raíz + vocal de enlace +
+      raíz): miles de palabras posibles. Lo frecuente sale mucho y es corto
+      (Zipf, exponente 1,4); lo raro tarda semanas. Llega en glifos
+      (`Ω∑∏∫≈÷√∞¬¤§¶†‡°◊Δ±`, los que VT323 tiene), una o dos frases, se
+      transcribe palabra a palabra, se traduce lo que sabes o supones
+      (`VIAJERO+KAN`, `¿LUZ?`) y, si se entiende todo, sale en castellano, en
+      estilo telegrama y en orden castellano (`«VIAJEROS ANTIGUOS ESPERAN
+      SEÑAL»`). Cada mensaje enseña como mucho dos cosas: vista una raíz o un
+      afijo 2 veces, `SUPOSICIÓN · KASSIM = ¿SEÑAL?` (una de cada cuatro,
+      errónea, con otra palabra de la misma clase); vista 3,
+      `CONFIRMADO · KASSIM = SEÑAL` o `CORRECCIÓN · KASSIM NO ES LUZ: ES
+      SEÑAL`; sabidas las dos raíces de un compuesto, `DEDUCIDO · VEHLAKIRRA =
+      CASA DE LUZ`. `LÉXICO 37` en la cabecera.
+    - **Hilos** (`THREADS`, 5 abiertos y 2 preguntas a la vez como mucho; cada
+      tipo espera de 1 a 8 h desde el anterior): control de tráfico del puerto
+      (`IDENTIFÍQUESE`: pide el nombre de tu nave, una vez; sin respuesta en 1
+      h, te anota como `N-4F2A`; desde entonces otros te llaman por él),
+      **baliza de socorro** (se triangula hasta `BALIZA T-6DF5 LOCALIZADA ·
+      0.64 UA`; la mitad de las veces pide que contestes lo que sea y el acuse
+      llega la ida y vuelta de la luz después, 8,3 min por UA, repitiendo lo
+      que dijiste; si no, contesta la nave sola. Vuelve a emitir de 30 min a 4
+      h después hasta el rescate o el apagón, más probable el rescate si le
+      contestaste; 3 abiertas como mucho), **comerciante** (vende cajas de
+      algo por créditos: `¿TRATO?`; si aceptas y te llega, lo entrega de 1 a 4
+      h después en el muelle, o el 15 % llega vacío), **comprador** (quiere lo
+      que llevas en la bodega), **expedición** (sale de un lugar hacia otro,
+      informa por jornadas cada 2 a 8 h durante días, a mitad pregunta si
+      cruzar el cinturón o rodearlo, y llega o se pierde), un viajero que pide
+      **la hora** (se compara con la de verdad), que te pide **nombre para una
+      luna** (queda en el registro con el tuyo), **una apuesta** (eliges cifra
+      y horas después te cuentan qué salió: si acertaste, +100 créditos),
+      **estación de números con clave** (dicta cifras y pide repetirlas en 10
+      a 20 min; si aciertas, `PRÓXIMA EMISIÓN A LAS 03:15`, vuelve a esa hora
+      exacta con un trozo de su secreto y otra clave), **lengua ajena que
+      pregunta** (contestada con su palabra para sí o no, te entienden y te
+      enseñan una palabra; con otra cosa, no) y **señal en bucle** (cada
+      escucha, de 1 a 4 h después, destapa algo más de un texto tapado con
+      `█` hasta leerse entero).
+    - **Responder**: la pregunta sale como `PARA RESPONDER ESCRIBE «responder sí» O
+      «responder no» · QUEDAN 40 MIN` (o `«responder» Y UN NOMBRE`, `Y LA HORA
+      (14:30)`, `Y UNA CIFRA DEL 1 AL 9`, `Y SU PALABRA PARA SÍ O NO`…). En la
+      lengua ajena, Tab ofrece siempre sus dos palabras para sí y no, con lo
+      que sabes de cada una (`es sí`, `crees que es aquí`, `sin descifrar`); las
+      palabras ajenas nunca coinciden con palabras castellanas cortas; un clic en ella abre la línea de comando
+      con `responder ` escrito. Tab sugiere (`sí`, `no`, las opciones, tus
+      palabras de la lengua ajena); lo escrito se envía tal cual a quien
+      pregunta. Sale `TRANSMITIENDO A UBO…` y `«SÍ» · ENVIADO · RESPUESTA EN 4
+      MIN COMO POCO`; la reacción llega a su tiempo. Si no vale, `NO VALE ·
+      ESPERAN SÍ O NO` (sigue abierta); fuera de plazo, `PLAZO VENCIDO`. A la
+      derecha de la línea, `1 POR RESPONDER`: con el ratón encima, quién,
+      hace cuánto, lo que preguntó y el plazo; un clic vuelve a poner en la
+      línea `PENDIENTE · UBO · HACE 12 MIN`, lo que dijo y la línea
+      `RESPONDE:` (que con otro clic abre `responder`). Al escribir
+      `responder`, cada opción lleva lo que preguntaron, y vacía, la línea
+      sugiere la primera pregunta. Sin respuesta, quien pregunta
+      sigue a su manera (`NADIE CONTESTA. LO RODEAMOS`), y cuantas más quedan
+      sin contestar, menos preguntan; una respuesta lo devuelve a lo normal.
+    - **Señal imperfecta**: un mensaje de lejos puede cortarse (`«DEJÉ
+      PROVISIONES…» · SEÑAL PERDIDA`, 6 %) y el resto llega de 1 a 5 min
+      después (`FRAGMENTO RECUPERADO · REENVÍO AUTOMÁTICO`, `«…JUNTO AL
+      REPETIDOR 4»`). **Tormentas de interferencias** de 2 a 6 min (unas
+      pocas al día, más con carga, 2 h de calma como poco entre una y otra
+      salvo las anunciadas): lo de lejos llega con letras rotas (`░▒`), se
+      corta casi la mitad de las veces y todo se teclea con más basura. Con 3
+      o más agentes trabajando, lo de lejos también llega algo roto. Lo local
+      (paquetes, barridos…) nunca.
+    - Orden `archivo` en la línea de comando: `ARCHIVO DE A BORDO · NAVE
+      GAVIOTA · 640 CRÉDITOS · PUERTO: PUERTO LISEL`, `LÉXICO 37 DE 270 RAÍCES
+      · 4 COMPUESTOS · 12 HALLAZGOS · 3 HILOS ABIERTOS`, lo que espera
+      respuesta, las 12 últimas palabras aprendidas, las suposiciones, los
+      últimos hallazgos, cada hilo abierto (`EXPEDICIÓN ORVEN · JORNADA 3 DE
+      6 · HACIA FARO KAMO`), los 3 últimos cerrados, la bodega, los viajeros
+      con dónde están o adónde van, lo que está en camino y la tormenta en
+      curso o anunciada, línea a línea. Lo que digan los agentes mientras
+      tanto espera detrás.
+  - Memoria: todo eso se recuerda entre reinicios (`shared`, clave
+    `termlink-protocol.transmisiones`), con la semilla, el número de paquete,
+    la entrega de cada emisión y el último misterio. Los paquetes saltan de 5
+    a 60 al volver: el tráfico que pasó con la ventana cerrada. Se guarda
+    cuando cambia algo que se recuerda, o cada 5 min si solo avanzan los
+    paquetes (`setShared` repinta todos los roles). En el modo demo no se
+    guarda nada. Las balizas de antes de los hilos pasan a ser hilos; las
+    palabras de la lengua fija de antes (20) no valen en la nueva y se
+    descartan.
   - Nodos: abrir o cerrar una terminal sale como `NUEVO NODO t23 EN
     TIENDA-WEB · ENLAZADO` o `NODO t12 DESCONECTADO` (3 s), por delante del
     tráfico, como lo real.
@@ -100,9 +228,11 @@ recetas de más de 64 KB.
     Al arrancar, o al entrar y salir de la demo, sale solo lo último del agente
     más relevante, no todo de golpe; al cambiar de mundo se tira lo real del
     otro (cola, historial), para que la demo no enseñe nada de verdad.
-  - **Ratón encima:** la línea no pasa a la siguiente. Lo que se está
-    escribiendo o animando termina, y se queda a la vista hasta que el ratón
-    se va; lo que llegue mientras (también lo real) espera en la cola. Sale una
+  - **Clic en `>`:** fija la línea (el `>` sale invertido) y no pasa a la
+    siguiente. Lo que se está escribiendo o animando termina, y se queda a la
+    vista hasta otro clic en `>`; lo que llegue mientras (también lo real)
+    espera en la cola. Antes lo hacía tener el ratón encima de la línea, y
+    bastaba con cruzarla para pararla. Con el ratón sobre el `>` sale una
     ventanita con el historial: `ÚLTIMOS MENSAJES` y las 6 últimas cosas
     reales (lo que dijeron los agentes, los avisos, los nodos), con su hora y la
     más nueva arriba.
@@ -134,6 +264,7 @@ mods/termlink-protocol/             un solo mod con roles
   main.js  kit.js  world.js  header.js  tree.js  monitor.js  pane.js  tile.js  cmd.js
   casilla.js  aviso.js  slot.js  formas.js  placemenu.js  ayuda.js
   dir.js  live.js  chatter.js  demo.js  mosaic.js   (lógica pura, con tests)
+  mensajes.js  lengua.js  lineas.js  place.js  prompt.js   (también)
   fonts/  img/  sounds/  test/
 tools/sync.mjs             instala en herdr copiando
 tools/capturas.mjs         rehace preview.png y preview-claro.png
@@ -245,10 +376,19 @@ Con un rol desconocido dibuja
     `left` → `←`), `keyFor` (la tecla de una acción, primero la de
     `layout:termlink-protocol` y después la `global`) y `deadMonitorStep` (`0` →
     `"next"`, `1` → `"close"`, después `null`).
-  - `chatter.js`: `rng` (mulberry32), `burst`, `STATION`, `latestActivity`,
+  - `chatter.js`: `burst` (el ruido, o lo que llega de fuera si toca),
+    `loadState`, `memoryOf`, `shouldSave`, `latestActivity`,
     `dueActivity`, `activityLine`, `eventLine`, `awayLine`, `nodeLines`,
     `historyText`, `reveal`, `typeDelay`, `pauseAfter(r, trabajando)`, `glitch`
-    y `noiseFrames`.
+    y `noiseFrames`; reexporta `rng`, `since`, `answer`, `asks` y `archiveLines`.
+  - `mensajes.js`: `world(semilla)`, `gap` (hasta el siguiente mensaje),
+    `incoming` (con reloj: lo que esté en camino, el tiempo, un hilo o un
+    mensaje nuevo), `message`, `begin(tipo, …)` (empieza un hilo), `asks`,
+    `answer`, `parseAnswer`, `archive`, `loadMessages` y `SERIALS`.
+  - `lengua.js`: `tongue(semilla)`, `sentence`, `frames`, `gloss`, `teach`,
+    `lesson`, `plural`, `keyOf`, `wordOf`, `meaning`, `SCRIPT` y `ROOTS`.
+  - `lineas.js`: `rng`, `line`/`step`/`last`, medidores y medidas de tiempo
+    (`since`, `span`, `hhmm`) que comparten los tres.
   - `mosaic.js`: `MOSAIC_MAX` (6), `mosaicAgents` (`{ list, extra }`),
     `gridCols` (1→[1], 2→[1,1], 3→[1,1,1], 4→[2,2], 5→[2,2,1], 6→[2,2,2]),
     `withMosaic(layout, dirs)`, `mosaicAddrs(layout)`, `placeInSlot(m, i, dir)`
@@ -257,15 +397,15 @@ Con un rol desconocido dibuja
   - `place.js`: lo de COLOCAR y además `fingerprints`, `matchScene`,
     `restoreMosaic` y `unparkMosaic` (el mosaico guardado, de vuelta).
   - `prompt.js`: `VERBS`, `norm`, `targets` (un objetivo por proyecto y por
-    terminal), `findTargets` y `choices(texto, { targets, scenes })`
-    (`{ text, hint, complete, run? }`).
+    terminal), `findTargets` y `choices(texto, { targets, scenes, asks })`
+    (`{ text, hint, complete, run? }`; `run.reply` para `responder`).
   - `demo.js`: `demoWorld(now)` (`{ spaces, panes, agents, focused, log }`, con
     la misma forma que los datos de Herdr; direcciones `d1`…`d9`, ids
     `demo-s1`…) y `demoPane(world, nombre)`. Los logos son los de Herdr
     (`icons/claude.svg`, `codex.svg`, `pi.svg`, `shell.svg`).
 - `test/`: `dir.test.mjs`, `live.test.mjs`, `chatter.test.mjs`,
-  `demo.test.mjs`, `mosaic.test.mjs`, `place.test.mjs` y `prompt.test.mjs`
-  (134 pruebas). Uno de ellos carga
+  `demo.test.mjs`, `mosaic.test.mjs`, `place.test.mjs`, `prompt.test.mjs`,
+  `lengua.test.mjs` y `mensajes.test.mjs` (173 pruebas). Uno de ellos carga
   `layouts/termlink-protocol.json`, abre el mosaico con 6 casillas y exige
   `depth({ layout }) <= 16`. `contrast.py <tema.json>…` exige, contra el
   fondo, texto ≥ 10:1, `muted` y `ansi[8]` ≥ 7:1, `dim` ≥ 4.5:1 y

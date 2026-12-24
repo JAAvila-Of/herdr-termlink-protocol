@@ -352,7 +352,9 @@ escalonado 70 ms entre una y otra.
   ↑↓ · Intro · Esc`. Vacía, sugiere `una orden (mosaico, atender, escena…) o a
   dónde ir`; si nada casa, `nada coincide`. Lo escrito es una orden
   (`atender`, `mosaico`, `monitor`, `distribucion`, `colocar`, `fijar`,
-  `ajustes` abre Ajustes > Aspecto, `ayuda`, `escena <nombre>`, `ir <algo>`) o,
+  `ajustes` abre Ajustes > Aspecto, `archivo` repasa lo que recuerdan las
+  transmisiones, `responder <algo>` contesta a un mensaje que lo pide,
+  `ayuda`, `escena <nombre>`, `ir <algo>`) o,
   si no empieza por ninguna, lo que buscas: proyectos y terminales cuyo nombre
   (`proyecto › pestaña con nombre › terminal`) contenga todas las palabras, sin
   tildes ni mayúsculas. Arriba van las órdenes que empiezan así, luego lo que
@@ -590,12 +592,26 @@ vuelve a dibujar los roles al momento.
   mucho y el mismo agente cada 45 s; `ENTRANTE ▸ … · HECHO.` (4 s) y `ALERTA
   ▸ … · ESPERA RESPUESTA` (rojo, 5 s) al momento; los nodos que entran o
   salen; y `MIENTRAS NO ESTABAS (12 MIN) · …` al volver tras 2 min o más.
-  Entre medias, ráfagas inventadas de 1 a 6 líneas (canales, paquetes,
-  sondeos, barras `▰▱`, volcados, recordatorios de bloqueos largos,
-  subagentes, carga) y, a veces, mensajes misteriosos, más de noche, entre
-  ellos la Estación 7, una historia por entregas. Las pausas siguen la carga.
-  Con el ratón encima la línea no pasa a la siguiente y enseña `ÚLTIMOS
-  MENSAJES`; un clic en algo de un agente lleva a él. Con la ventana oculta
+  Entre medias, el ruido de la máquina en ráfagas de 1 a 6 líneas (canales,
+  paquetes, sondeos, barras `▰▱`, volcados, recordatorios de bloqueos largos,
+  subagentes, carga, descubrimientos); las pausas siguen la carga. Aparte,
+  con su propio reloj, los **mensajes de fuera**: no llegan cada pocos
+  segundos sino cuando toca (a veces dos seguidos, a veces nada en una hora,
+  más de madrugada), y lo que llega con la ventana cerrada espera en el búfer.
+  Unos son sueltos (mensajes misteriosos, notas de viajeros que cuentan su
+  ruta, boletines de gremios, conversaciones captadas, emisiones por entregas,
+  una lengua ajena) y otros son hilos que siguen horas o días después:
+  balizas de socorro, expediciones, comerciantes, una estación de números con
+  clave, una señal en bucle que se descifra poco a poco. Algunos piden
+  respuesta (`RESPONDE: responder sí|no · PLAZO 40 MIN`): se contesta con la
+  orden `responder`, la reacción tarda lo que tarda la señal y lo que digas
+  cambia cómo sigue. La lengua ajena se genera desde una semilla por
+  instalación (unas 270 raíces, plural, pasado y compuestos: miles de
+  palabras) y se aprende por contexto. Todo se recuerda entre reinicios y la
+  orden `archivo` lo enseña.
+  Un clic en el `>` fija la línea (no pasa a la siguiente hasta otro clic), y
+  con el ratón encima enseña `ÚLTIMOS MENSAJES`; un clic en algo de un agente
+  lleva a él. Con la ventana oculta
   no corre nada.
 
 Tiempos, textos y pesos exactos, en [docs/receta-detalle.md](docs/receta-detalle.md).
@@ -611,6 +627,7 @@ mods/termlink-protocol/                   un solo mod con roles
   header.js tree.js pane.js tile.js monitor.js cmd.js
   placemenu.js slot.js formas.js casilla.js ayuda.js aviso.js
   dir.js live.js chatter.js mosaic.js place.js prompt.js demo.js   lógica pura, con tests
+  mensajes.js lengua.js lineas.js         mensajes de fuera, lengua ajena, piezas comunes
   fonts/ (VT323, IBM Plex Mono, OFL)  img/ (scanlines.png, iconos/*.svg)  sounds/
 tools/sync.mjs, tools/capturas.mjs        instalar copiando; rehacer las vistas previas
 ```
@@ -691,9 +708,10 @@ en [docs/receta-detalle.md](docs/receta-detalle.md).
   {"name":"termlink-protocol"}`.
 - `cd mods/termlink-protocol && node --test test/dir.test.mjs test/live.test.mjs
   test/chatter.test.mjs test/demo.test.mjs test/mosaic.test.mjs
-  test/place.test.mjs test/prompt.test.mjs` pasa las 134 pruebas (de uno en
+  test/place.test.mjs test/prompt.test.mjs test/lengua.test.mjs
+  test/mensajes.test.mjs` pasa las 173 pruebas (de uno en
   uno, porque `node --test test/` cuenta mal). Desde la raíz, `node --test
-  tools/sync.test.mjs` pasa las 5. `python mods/termlink-protocol/test/contrast.py
+  tools/sync.test.mjs` pasa las 7. `python mods/termlink-protocol/test/contrast.py
   themes/termlink-protocol.json themes/termlink-protocol-ambar.json themes/termlink-protocol-claro.json`
   dice OK.
 - Al cambiar al layout, el rótulo se teclea, suena `boot`, el subtítulo dice
@@ -785,9 +803,10 @@ en [docs/receta-detalle.md](docs/receta-detalle.md).
   abierto se mueve entre sus casillas sin cerrarlo; si el monitor enseña el
   agente al que va, se cierra. Sin nadie esperando sale «Nadie te espera». El
   aviso del indicador BLOQUEADOS nombra la tecla.
-- Con el ratón encima de la línea, lo que se escribía termina y se queda (sale
-  el historial); al quitarlo, sigue. Un clic en un mensaje de agente lleva a
-  su panel.
+- Un clic en el `>` lo invierte y fija la línea: lo que se escribía termina y
+  se queda; otro clic la suelta y sigue. Pasar el ratón por encima de la línea
+  no la para. Con el ratón sobre el `>` sale el historial. Un clic en un
+  mensaje de agente lleva a su panel.
 - La línea de comando teclea, anima y borra transmisiones sin parar, y cuando
   un agente dice algo nuevo (en la demo, cada 15 s) lo corta y sale
   `proyecto · tarea › mensaje`; a la derecha solo la fecha y `F1 ayuda`.

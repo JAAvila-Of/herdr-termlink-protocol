@@ -18,14 +18,16 @@
 
 import { div } from "gpui-kit";
 import { h_flex, InputState, Input } from "gpui-base";
-import { keys, run, checking, window as appWindow } from "herdr";
+import { keys, run, checking, shared, setShared, window as appWindow } from "herdr";
 import { agents, spaces, panes, focused, reports, terminalsInfo, demoOn } from "./world.js";
 import { C, root, sound, visible, calm, blink, setPromptInput, promptChoices, runPromptChoice, goToAgent } from "./kit.js";
 import { keyFor } from "./live.js";
 import { agentEntry } from "./dir.js";
-import { burst, eventLine, awayLine, reveal, typeDelay, pauseAfter, glitch, latestActivity, dueActivity, activityLine, nodeLines, historyText } from "./chatter.js";
+import { burst, eventLine, awayLine, reveal, typeDelay, pauseAfter, glitch, latestActivity, dueActivity, activityLine, nodeLines, historyText, loadState, memoryOf, shouldSave, archiveLines, answer, asks, askReplay, since } from "./chatter.js";
+import { span } from "./lineas.js";
 
 const R = Math.random;
+const MEMORY = "termlink-protocol.transmisiones"; // lo que recuerdan las transmisiones
 const PLACEHOLDER = "escribe una orden o a dónde ir";
 const MAX_REAL = 4; // con muchos agentes hablando a la vez, solo lo último
 
@@ -42,15 +44,18 @@ export default class Cmd {
     this.line = 0;       // turno de línea: el temblor de una anterior se para
     this.haunted = null; // texto de un mensaje misterioso con un temblor, un instante
     this.queue = [];     // lo que queda de la ráfaga
-    this.st = { seq: Math.floor(R() * 4000) }; // número de paquete, solo sube
+    // Paquetes, léxico, hallazgos, estación: siguen donde se quedaron.
+    this.st = loadState(shared(MEMORY), R);
+    this.saved = null;   // lo último guardado de st, y cuándo
+    this.savedAt = 0;
     this.prev = null;    // address -> status, para los avisos
     this.gen = 0;        // cada interrupción invalida las esperas anteriores
     this.said = null;    // address -> { msg, at }: lo último que se enseñó de cada agente
     this.lastAt = 0;     // cuándo salió el último mensaje de un agente
     this.latest = [];    // lo último de cada agente, primero quien trabaja o espera
     this.nodes = null;   // terminal -> proyecto, para NUEVO NODO / DESCONECTADO
-    this.history = [];   // lo real que pasó por la línea, lo último primero (hover)
-    this.hovered = false; // con el ratón encima, la línea no pasa a la siguiente
+    this.history = [];   // lo real que pasó por la línea, lo último primero (tooltip de «>»)
+    this.held = false;   // fijada con un clic en «>»: la línea no pasa a la siguiente
     // Lo que se escribe: siempre dibujado (sin foco, sin ancho) para poder
     // recibir el teclado cuando una tecla o un clic lo piden.
     this.prompting = false;
@@ -91,6 +96,7 @@ export default class Cmd {
       };
     });
     return {
+      now,
       hour: d.getHours(),
       minute: d.getMinutes(),
       spaces: spaces().map((s) => s.name),
@@ -102,8 +108,9 @@ export default class Cmd {
   /** La línea siguiente de la ráfaga; acabada, reposo y luego otra ráfaga. */
   next(cx) {
     if (!visible()) {
+      // Lo que llegaba de fuera no se pierde: sigue al volver.
       this.cur = null;
-      this.queue = [];
+      this.queue = this.queue.filter((l) => l.msg);
       this.wait(cx, 3000, (cx) => this.next(cx));
       return;
     }
@@ -131,7 +138,10 @@ export default class Cmd {
       this.wait(cx, pause, (cx) => this.next(cx));
       return;
     }
-    if (!this.queue.length) this.queue = burst(this.snapshot(), R, this.st);
+    if (!this.queue.length) {
+      this.queue = burst(this.snapshot(), R, this.st);
+      this.saveMemory();
+    }
     this.cur = this.queue.shift();
     this.line++;
     this.haunted = null;
@@ -139,6 +149,17 @@ export default class Cmd {
     this.shown = 0;
     this.phase = "type";
     this.type(cx);
+  }
+
+  /** Guarda lo que recuerdan las transmisiones (shared persiste entre reinicios).
+   *  En la demo no: sus ráfagas no son de verdad. */
+  saveMemory() {
+    if (demoOn() || checking()) return;
+    const now = memoryOf(this.st), at = Date.now();
+    if (!shouldSave(this.saved, now, this.savedAt, at)) return;
+    setShared(MEMORY, now);
+    this.saved = now;
+    this.savedAt = at;
   }
 
   type(cx) {
@@ -189,10 +210,10 @@ export default class Cmd {
     this.wait(cx, this.cur.hold, (cx) => this.release(cx));
   }
 
-  /** Leída: se borra para dar paso a la siguiente, salvo con el ratón encima, que
-   *  la deja a la vista (lo que llegue espera; la animación ya terminó). */
+  /** Leída: se borra para dar paso a la siguiente, salvo fijada, que la deja a
+   *  la vista (lo que llegue espera; la animación ya terminó). */
   release(cx) {
-    if (this.hovered) return this.wait(cx, 250, (cx) => this.release(cx));
+    if (this.held) return this.wait(cx, 250, (cx) => this.release(cx));
     this.erase(cx);
   }
 
@@ -219,29 +240,32 @@ export default class Cmd {
    *  esperaba va detrás, y lo que quedaba de la ráfaga se pierde. */
   announce(cx, lines) {
     this.remember(lines);
-    this.queue = [...lines.map((l) => ({ ...l, real: true })), ...this.queue.filter((l) => l.real)];
+    this.queue = [...lines.map((l) => ({ ...l, real: true })), ...this.queue.filter((l) => l.real || l.keep || l.msg)];
     this.cut(cx);
   }
 
-  /** Lo real entra en la cola, uno por agente; lo que quedaba de la ráfaga se pierde. */
+  /** Lo real entra en la cola, uno por agente; lo que quedaba del ruido se
+   *  pierde. Lo real, lo pedido (`keep`) o un mensaje de fuera (`msg`) que se
+   *  está escribiendo acaba antes, y lo pedido o de fuera que esperaba, también. */
   push(cx, lines) {
     this.remember(lines);
     const real = this.queue.filter((l) => l.real && !lines.some((n) => n.address && n.address === l.address));
-    this.queue = [...real, ...lines].slice(-MAX_REAL);
-    if (!this.cur?.real) this.cut(cx); // lo real que se está escribiendo acaba antes
+    const kept = this.queue.filter((l) => l.keep || l.msg);
+    this.queue = [...kept, ...[...real, ...lines].slice(-MAX_REAL)];
+    if (!this.cur?.real && !this.cur?.keep && !this.cur?.msg) this.cut(cx);
   }
 
-  /** Corta lo que se ve para que salga ya la cola; con el ratón encima, no: lo
-   *  que se está leyendo se queda, y la cola sale al apartarlo. */
+  /** Corta lo que se ve para que salga ya la cola; fijada, no: lo que se está
+   *  leyendo se queda, y la cola sale al soltarla. */
   cut(cx) {
-    if (this.hovered && this.cur) return;
+    if (this.held && this.cur) return;
     this.gen++;
     this.cur = null;
     this.glitched = null;
     this.wait(cx, 60, (cx) => this.next(cx));
   }
 
-  /** Para el historial del hover: lo real, lo último primero, 6 como mucho. */
+  /** Para el historial de «>»: lo real, lo último primero, 6 como mucho. */
   remember(lines) {
     const at = Date.now();
     for (const l of lines) if (this.history[0]?.text !== l.text) this.history = [{ at, text: l.text }, ...this.history].slice(0, 6);
@@ -322,7 +346,7 @@ export default class Cmd {
 
   /** Opciones para lo escrito y la elegida. */
   choices() {
-    const list = promptChoices(this.input.value());
+    const list = promptChoices(this.input.value(), asks(this.st, Date.now()));
     return { list, pick: list[Math.min(this.sel, list.length - 1)] ?? null };
   }
 
@@ -332,8 +356,30 @@ export default class Cmd {
     if (!pick) return;
     if (!pick.run) return this.complete(cx, pick);
     sound("key");
+    if (pick.run.cmd === "archivo") return this.archive(cx);
+    if (pick.run.reply) return this.reply(cx, pick.run.reply);
     this.close(cx, !pick.run.go);
     runPromptChoice(pick.run);
+  }
+
+  /** La orden archivo: lo que recuerdan las transmisiones, línea a línea, por
+   *  delante del ruido (lo real que esperaba sigue detrás). */
+  archive(cx) {
+    if (this.prompting) this.close(cx, true);
+    // `keep`: lo pidió la persona; lo que llegue de los agentes va detrás.
+    const lines = archiveLines(this.st, Date.now()).map((l) => ({ ...l, keep: true }));
+    this.queue = [...lines, ...this.queue.filter((l) => l.real || l.msg)];
+    this.cut(cx);
+  }
+
+  /** La orden responder: sale ya lo enviado (o por qué no vale); la reacción
+   *  llega cuando le toque, por burst. */
+  reply(cx, { id, text }) {
+    if (this.prompting) this.close(cx, true);
+    const lines = answer(R, this.st, id, text, Date.now()).map((l) => ({ ...l, keep: true }));
+    this.saveMemory();
+    this.queue = [...lines, ...this.queue.filter((l) => l.real || l.msg)];
+    this.cut(cx);
   }
 
   complete(cx, pick) {
@@ -368,12 +414,15 @@ export default class Cmd {
   renderPrompt(c) {
     const { list, pick } = this.choices();
     const i = list.indexOf(pick);
-    const hint = !this.input.value().trim() ? "una orden (mosaico, atender, escena…) o a dónde ir"
+    const waiting = asks(this.st, Date.now());
+    const first = waiting[0];
+    const hint = !this.input.value().trim()
+      ? (first ? `responder … · ${first.from}${first.quote ? `: ${first.quote}` : ""}${waiting.length > 1 ? ` (y ${waiting.length - 1} más)` : ""}` : "una orden (mosaico, atender, escena…) o a dónde ir")
       : !pick ? "nada coincide"
       : `${pick.text} · ${pick.hint}${list.length > 1 ? ` (${i + 1}/${list.length})` : ""}`;
-    return root(h_flex().id("cmd").size_full().px(14).gap(10).items_center().bg(c.faint).border_t(1).border_color(c.fg))
+    return root(h_flex().id("cmd").size_full().px(10).gap(10).items_center().bg(c.faint).border_t(1).border_color(c.fg))
       .on_key_down((e, cx) => this.keyDown(e, cx))
-      .child(div().flex_none().child(">"))
+      .child(div().flex_none().px(4).child(">"))
       .child(Input.new(this.input).flex_1().min_w(120).h(26).bg(c.faint).text_color(c.fg))
       .child(div().flex_shrink(1).min_w(0).truncate().text_color(pick ? c.fg : c.dim).child(hint))
       .child(div().flex_none().text_color(c.dim).child("Tab completa · ↑↓ · Intro · Esc"));
@@ -393,6 +442,7 @@ export default class Cmd {
       [count("working"), "TRAB", c.fg],
       [count("done"), "HECHO", c.fg],
     ].filter(([n]) => n > 0);
+    const waiting = asks(this.st, Date.now());
     const d = this.today;
     const date = `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
     const helpKey = checking() ? null : keyFor(keys(), "termlink-protocol.ayuda");
@@ -414,22 +464,60 @@ export default class Cmd {
     let cursor = div().flex_none().w(10).h(18).bg(c.fg);
     if (!busy) cursor = blink(cursor, 0, 1060);
 
-    return root(h_flex().id("cmd").size_full().px(14).gap(10).items_center().bg(c.faint).border_t(1).border_color(c.fg).cursor_pointer())
-      .on_hover((h, cx) => { this.hovered = h; cx.notify(); })
-      // Un clic en lo que dice o le pasa a un agente lleva a su panel; en lo demás, a escribir.
+    // «>» fija la línea con un clic (invertido mientras lo está) y enseña el
+    // historial. Antes lo hacía el ratón encima de toda la línea, y bastaba con
+    // cruzarla para parar las transmisiones.
+    const hold = div().id("cmd-hold").flex_none().px(4).cursor_pointer()
+      .bg(this.held ? c.fg : c.faint).text_color(this.held ? c.faint : c.fg)
+      .tooltip(`${hist ? `${hist}\n\n` : ""}clic: ${this.held ? "soltar" : "fijar"} la línea`)
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        sound("key");
+        this.held = !this.held;
+        cx.notify();
+      })
+      .child(">");
+
+    return root(h_flex().id("cmd").size_full().px(10).gap(10).items_center().bg(c.faint).border_t(1).border_color(c.fg).cursor_pointer())
+      // Un clic en lo que dice o le pasa a un agente lleva a su panel; en un
+      // mensaje que pide respuesta, a responder; en lo demás, a escribir.
       .on_click(() => {
         sound("key");
         const a = this.cur?.address;
         if (a && this.phase !== "erase") return goToAgent(a);
         this.input.focus();
+        if (this.cur?.ask && asks(this.st, Date.now()).length) this.input.set_value("responder ");
       })
-      .when(Boolean(hist), (el) => el.tooltip(hist))
-      .child(div().flex_none().child(">"))
+      .child(hold)
       .child(div().w(0).h(0).overflow_hidden().child(Input.new(this.input)))
       .child(text)
       .child(cursor)
       .child(div().flex_1())
       .children(parts.map(([n, w, col], i) => div().flex_none().text_color(col).child(`${i ? "· " : ""}${n} ${w}`)))
+      .children(waiting.length ? [this.renderWaiting(c, waiting, parts.length > 0)] : [])
       .child(div().flex_none().text_color(c.dim).child(`${date}${helpKey ? ` · ${helpKey} ayuda` : ""}`));
+  }
+
+  /** «1 POR RESPONDER»: con el ratón encima, qué preguntaron y cuánto queda;
+   *  un clic vuelve a poner en la línea el mensaje y lo que hay que responder. */
+  renderWaiting(c, waiting, dot) {
+    const now = Date.now();
+    const tip = ["POR RESPONDER", ...waiting.map((a) => `${a.from}${a.at != null ? ` · ${since(now - a.at).toLowerCase()}` : ""}\n  ${a.quote ?? a.label}\n  plazo: ${span(a.until - now).toLowerCase()}`)].join("\n");
+    return div().id("cmd-asks").flex_none().cursor_pointer().text_color(c.fg)
+      .tooltip(`${tip}\n\nclic: volver a leerlo`)
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        sound("key");
+        this.replayAsks(cx);
+      })
+      .child(`${dot ? "· " : ""}${waiting.length} POR RESPONDER`);
+  }
+
+  /** Lo que espera respuesta, otra vez en la línea, por delante del ruido. */
+  replayAsks(cx) {
+    const lines = askReplay(this.st, Date.now()).map((l) => ({ ...l, keep: true }));
+    this.queue = [...lines, ...this.queue.filter((l) => l.real || l.msg)];
+    this.held = false;
+    this.cut(cx);
   }
 }

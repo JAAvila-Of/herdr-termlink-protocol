@@ -15,6 +15,8 @@ export const VERBS = [
   { word: "colocar", hint: "poner otra terminal a un lado", cmd: "colocar" },
   { word: "fijar", hint: "fijar o soltar la terminal en la que estás", cmd: "fijar" },
   { word: "ajustes", hint: "modo calma, tema y letra", cmd: "ajustes" },
+  { word: "archivo", hint: "nave, léxico, hilos, bodega y viajeros", cmd: "archivo" },
+  { word: "responder", hint: "contestar a un mensaje que espera respuesta", arg: true },
   { word: "ayuda", hint: "teclas y clics", cmd: "ayuda" },
   { word: "escena", hint: "abrir una escena guardada", arg: true },
   { word: "ir", hint: "a una terminal o un proyecto", arg: true },
@@ -71,9 +73,32 @@ export function findTargets(list, query) {
 const goTo = (t, prefix) => ({ text: t.label, hint: t.kind === "space" ? "proyecto" : statusHint(t.status), complete: `${prefix}${t.label}`, run: { go: t } });
 const statusHint = (s) => ({ blocked: "te espera", done: "terminó", working: "trabajando", idle: "en reposo" })[s] ?? "terminal";
 
+/** Para `responder`: a quién se contesta y con qué. Escrito algo, una opción
+ *  por pregunta abierta (con lo escrito tal cual) y las sugerencias que casan;
+ *  sin nada, las sugerencias de cada una, o que nadie espera respuesta.
+ *  `asks`: [{ id, from, label, options, quote? }] (mensajes.js:asks). */
+function replies(raw, asks) {
+  if (!asks.length) return [{ text: "responder", hint: "nadie espera respuesta ahora", complete: "responder " }];
+  const said = raw.replace(/^\S+\s*/, "").trim();
+  const to = (a) => `a ${a.from.toLowerCase()} · ${a.label.toLowerCase()}${a.quote ? ` · ${a.quote}` : ""}`;
+  const out = [];
+  if (said) for (const a of asks) out.push({ text: `responder ${said}`, hint: to(a), complete: `responder ${said}`, run: { reply: { id: a.id, text: said } } });
+  for (const a of asks) {
+    (a.options ?? []).forEach((o, i) => {
+      if (said && (!norm(o).startsWith(norm(said)) || norm(o) === norm(said))) return;
+      // En la lengua ajena, lo que sabes de cada palabra: «es sí», «crees que es no».
+      const gloss = a.glosses?.[i] ? `${a.glosses[i]} · ` : "";
+      out.push({ text: `responder ${o}`, hint: `${gloss}${to(a)}`, complete: `responder ${o}`, run: { reply: { id: a.id, text: o } } });
+    });
+    if (!said && !(a.options ?? []).length) out.push({ text: "responder …", hint: to(a), complete: "responder " });
+  }
+  return out.slice(0, MAX_CHOICES);
+}
+
 /** Opciones para lo escrito: [{ text, hint, complete, run? }]. `run` es
- *  { cmd } | { go: objetivo } | { scene: nombre }; sin `run`, Enter completa. */
-export function choices(text, { targets: list = [], scenes = [] } = {}) {
+ *  { cmd } | { go: objetivo } | { scene: nombre } | { reply: { id, text } };
+ *  sin `run`, Enter completa. */
+export function choices(text, { targets: list = [], scenes = [], asks = [] } = {}) {
   const raw = String(text ?? "").replace(/^\s+/, "");
   const q = norm(raw);
   if (!q.trim()) return [];
@@ -82,6 +107,7 @@ export function choices(text, { targets: list = [], scenes = [] } = {}) {
   const spaced = /\s/.test(q);
 
   const exact = VERBS.find((v) => v.word === first);
+  if (exact?.word === "responder") return replies(raw, asks);
   if (exact?.word === "escena" && spaced) {
     return scenes
       .filter((name) => norm(name).includes(arg))

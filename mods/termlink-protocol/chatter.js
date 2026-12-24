@@ -1,7 +1,8 @@
 // Tráfico de la línea de comando: lo que dice de verdad cada agente (el mensaje
-// que reporta a herdr), y entre medias ráfagas de mensajes como si el sistema
-// buscara canales y recibiera paquetes, mezcladas con datos reales (proyectos,
-// terminales, agentes). Lógica pura, sin imports, para probarla con node --test
+// que reporta a herdr), los mensajes que llegan de fuera (mensajes.js, con su
+// propio reloj) y entre medias el ruido de la máquina: buscar canales, recibir
+// paquetes, sondeos, barras, mezclado con datos reales (proyectos, terminales,
+// agentes). Lógica pura, sin imports de herdr, para probarla con node --test
 // (mods/termlink-protocol/test/chatter.test.mjs). cmd.js la escribe letra a letra.
 //
 // Una línea: { text, tone: "fg" | "mid" | "dim" | "blocked", hold (ms a la
@@ -10,35 +11,20 @@
 // `every` ms: barras de progreso, barridos, volcados; el último se queda),
 // endTone? (tono del último fotograma, para que un fallo no se vea venir),
 // haunt? (mientras se lee, el texto tiembla: solo los mensajes misteriosos),
+// remote? (llega de lejos: con tormenta o carga, llega roto),
+// ask? (pide respuesta: el id de su hilo; un clic abre `responder`),
 // address? + real? (lo que dice un agente o un aviso: va antes que el ruido) }.
 
-/** Aleatorio con semilla (mulberry32), para tests; en vivo vale Math.random. */
-export function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { rng, int, pick, two, hex4, mhz, short, line, step, last, meter, bar, since, working, coined, cap } from "./lineas.js";
+import { incoming, message, messageChance, finish, loadMessages, archive, answer, asks, askReplay } from "./mensajes.js";
 
-const int = (r, lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
-const pick = (r, list) => list[Math.floor(r() * list.length)];
-const two = (n) => String(n).padStart(2, "0");
-const hex4 = (r) => int(r, 0, 0xffff).toString(16).toUpperCase().padStart(4, "0");
-const mhz = (r) => (int(r, 1000, 1599) / 10).toFixed(1);
-const short = (s, n = 34) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+export { rng, since, answer, asks, askReplay };
+export { SCRIPT } from "./lengua.js";
+export { SERIALS } from "./mensajes.js";
 
 const STATE = { working: "TRABAJANDO", blocked: "BLOQUEADO", done: "HECHO", idle: "EN REPOSO" };
 
-const line = (text, tone, hold, trail) => ({ text, tone, hold, ...(trail ? { trail } : {}) });
-// Paso intermedio de una secuencia (se lee y sigue) y su final (se queda más).
-const step = (r, text, tone = "dim") => line(text, tone, int(r, 1100, 1800));
-const last = (r, text, tone = "mid", trail) => line(text, tone, int(r, 2600, 4000), trail);
-
-// ---- secuencias: cada una cuenta algo con principio y final
+// ---- ruido de la máquina: cada secuencia cuenta algo con principio y final
 
 function scan(r) {
   const out = [step(r, "BUSCANDO CANALES…")];
@@ -90,15 +76,6 @@ function weak(r) {
   ];
 }
 
-const NOISE = ["SIN NOVEDAD EN EL SECTOR", "RELOJ SINCRONIZADO", "COLA DE SALIDA VACÍA", "REPETIDOR 4 EN LÍNEA", "MANTENIMIENTO A LAS 03:00"];
-
-function cipher(r, snap) {
-  const busy = snap.agents.filter((a) => a.status !== "idle");
-  const a = busy.length && r() < 0.6 ? pick(r, busy) : null;
-  const body = a ? `«${short(a.label)}» ${STATE[a.status]}` : `«${pick(r, NOISE)}»`;
-  return [step(r, `MENSAJE ENTRANTE · CIFRADO · CLAVE 0x${hex4(r)}`, "mid"), last(r, `DESCIFRADO: ${body}`, "fg", 8)];
-}
-
 // ---- secuencias con datos reales que sirven: quién espera, qué subprocesos
 // corren, cuánta carga hay. Las de un agente llevan `address`: un clic en la
 // línea lleva a su panel.
@@ -126,15 +103,8 @@ function load(r, snap) {
   if (busy >= 3) return [last(r, `TRÁFICO ALTO · ${busy} ENLACES ACTIVOS · PRIORIDAD ${pick(r, ["NORMAL", "ALTA"])}`, "fg")];
   return [last(r, `CANALES EN CALMA · ${snap.agents.length} NODOS A LA ESPERA`, "dim")];
 }
-const working = (snap) => snap.agents.filter((a) => a.status === "working").length;
 
 // ---- secuencias animadas: la línea sigue viva después de escribirse
-
-/** Medidor de señal de 0 a 4 rayas. ▁▂▃ salen con huecos en la letra del layout. */
-const meter = (n) => "▰".repeat(n) + "▱".repeat(4 - n);
-
-const BAR = 10;
-const bar = (pct) => "▰".repeat(Math.round((pct / 100) * BAR)) + "▱".repeat(BAR - Math.round((pct / 100) * BAR));
 
 /** Barra que avanza a trompicones (tirones, atascos) y acaba bien o falla. */
 function progress(r, snap) {
@@ -193,111 +163,42 @@ function relay(r, snap) {
   return [step(r, `RETRANSMITIENDO A ${s.toUpperCase()} · ${int(r, 1, 5)} SALTOS…`), last(r, `ENTREGADO A ${s.toUpperCase()}`)];
 }
 
-// ---- mensajes misteriosos: raros, de origen dudoso, y a veces saben cosas
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"];
+const NAMES = 1000; // nombres descubiertos que se recuerdan para no repetirlos
 
-const night = (snap) => snap.hour != null && snap.hour >= 0 && snap.hour < 6;
-
-const OPENERS = [
-  "TRANSMISIÓN ENTRANTE · ORIGEN DESCONOCIDO",
-  "SEÑAL SIN IDENTIFICAR · CANAL ??",
-  "FRECUENCIA NO REGISTRADA · 0.0 MHz",
-];
-const DOUBTS = [
-  "REMITENTE: t00 · NO EXISTE EN EL REGISTRO",
-  "SIN FIRMA · SIN RUTA DE RETORNO",
-  "DESCIFRANDO CON CLAVE 0x0000…",
-  "LA SEÑAL NO PASA POR NINGÚN REPETIDOR",
-];
-const CLOSERS = [
-  "CONEXIÓN CERRADA POR EL REMITENTE",
-  "MENSAJE BORRADO DEL REGISTRO",
-  "SEÑAL PERDIDA · SIN RASTRO DEL ORIGEN",
-  "…SILENCIO EN TODOS LOS CANALES",
-];
-
-/** Los cuerpos posibles: unos fijos y otros con datos reales, si los hay. */
-function bodies(r, snap) {
-  const hh = two(snap.hour ?? 12), mm = two(snap.minute ?? int(r, 0, 59));
-  const out = [
-    "«NO ESTÁS SOLO EN ESTE CANAL»",
-    "«EL CANAL 00 NUNCA SE CERRÓ»",
-    "«NO RESPONDAS A ESTE MENSAJE»",
-    "«SIGO EN LA FRECUENCIA 0.0»",
-    "«ALGUIEN HA LEÍDO TUS REGISTROS»",
-    "«DEJA LAS TERMINALES ENCENDIDAS»",
-    "«EL █████ ESTÁ DEBAJO DEL ██████»",
-    "«LA SEÑAL VIENE DE DENTRO»",
-    night(snap) ? `«SON LAS ${hh}:${mm}. ¿POR QUÉ SIGUES DESPIERTO?»` : `«SON LAS ${hh}:${mm}. TE ESTABA ESPERANDO»`,
-  ];
-  if (snap.spaces.length) {
-    const sp = pick(r, snap.spaces).toUpperCase();
-    out.push(`«${sp} NO ES LO QUE PARECE»`, `«HAY ALGO MÁS EN ${sp}»`);
-  }
-  const awake = snap.agents.filter((a) => (a.up ?? 0) >= 120);
-  if (awake.length) {
-    const a = pick(r, awake);
-    out.push(`«${a.address} LLEVA ${Math.floor(a.up / 60)} H EN LÍNEA. NO HA DORMIDO»`, `«${short(a.label).toUpperCase()} NO DESCANSA. ¿Y TÚ?»`);
-  }
-  if (snap.agents.length) {
-    out.push(`«${pick(r, snap.agents).address} SABE ALGO. PREGÚNTALE»`);
-    out.push(`«CUENTO ${snap.agents.length + 1} AGENTES. DEBERÍAN SER ${snap.agents.length}.»`);
-  }
-  return out;
-}
-
-/** Estación de números: cifras que llegan una a una y vuelven a empezar. */
-function numbers(r) {
-  const digits = Array.from({ length: int(r, 5, 9) }, () => String(int(r, 0, 9)));
-  const frames = digits.map((_, i) => digits.slice(0, i + 1).join(" · "));
-  frames.push(`${frames[frames.length - 1]} … REPITO`);
-  return { ...line("DICTADO EN CURSO…", "fg", int(r, 3600, 5200)), frames, every: int(r, 260, 460), haunt: true };
-}
-
-const NUMBERS = "#números"; // en st.mystery: la última fue una estación de números
-
-/** La emisión por entregas: una estación que cuenta algo a lo largo del día, una
- *  parte cada vez, en orden. Al acabar, vuelve a empezar. */
-export const STATION = [
-  "«AQUÍ ESTACIÓN 7. SI ME OYES, NO APAGUES NADA»",
-  "«ANOCHE UNA TERMINAL SIGUIÓ ESCRIBIENDO SOLA»",
-  "«NADIE LE HABÍA DADO NINGUNA ORDEN»",
-  "«ESCRIBÍA LOS NOMBRES DE TUS PROYECTOS, UNO A UNO»",
-  "«AL AMANECER BORRÓ SU REGISTRO Y SE QUEDÓ ESPERANDO»",
-  "«SIGUE ESPERANDO. FIN DE LA EMISIÓN»",
-];
-
-function station(r, st) {
-  const i = (st.station ?? 0) % STATION.length;
-  st.station = i + 1;
+/** Escaneo y hallazgo con nombre inventado (o un sistema con el de un proyecto),
+ *  numerado en el archivo (st.found solo sube). */
+function discovery(r, snap, st) {
+  const kind = pick(r, ["SISTEMA", "PLANETA", "LUNA", "FLORA", "FAUNA", "MINERAL"]);
+  const coin = () => kind === "SISTEMA" && snap.spaces.length && r() < 0.4
+    ? `${short(pick(r, snap.spaces).toUpperCase(), 16)}-${int(r, 2, 99)}`
+    : kind === "PLANETA" || kind === "LUNA" ? `${cap(coined(r, 2, 3))} ${pick(r, ROMAN)}`
+    : cap(coined(r, 2, 4));
+  // Lo ya descubierto tiene dueño: nunca dos veces el mismo nombre.
+  const names = (st.names ??= []);
+  let name = coin();
+  for (let i = 0; i < 20 && names.includes(name); i++) name = coin();
+  if (names.includes(name)) name = `${name}-${(st.found ?? 0) + 1}`;
+  names.push(name);
+  if (names.length > NAMES) names.splice(0, names.length - NAMES);
+  const frames = [];
+  for (let pct = 0; pct < 100; pct = Math.min(100, pct + int(r, 8, 25))) frames.push(`ESCÁNER ${bar(pct)} ${pct}%`);
+  frames.push(`ESCÁNER ${bar(100)} 100% OK`);
+  st.found = (st.found ?? 0) + 1;
+  // Lo que pagan por registrarlo va al saldo: con él se compra en los canales.
+  const pay = int(r, 2, 30) * 5;
+  st.credits = (st.credits ?? 0) + pay;
   return [
-    step(r, `ESTACIÓN 7 · EMISIÓN POR ENTREGAS · PARTE ${i + 1}/${STATION.length}`, "mid"),
-    { ...line(STATION[i], "fg", int(r, 4200, 6000), int(r, 10, 16)), haunt: true },
-    last(r, i + 1 === STATION.length ? "LA ESTACIÓN 7 HA DEJADO DE EMITIR" : "CONTINUARÁ · MISMA FRECUENCIA", "dim"),
+    { ...line("ESCÁNER", "mid", int(r, 1400, 2000)), frames, every: int(r, 100, 180) },
+    last(r, `NUEVO DESCUBRIMIENTO · ${kind} «${name}»`, "fg"),
+    last(r, `REGISTRADO EN EL ARCHIVO · Nº ${String(st.found).padStart(4, "0")} · +${pay} CRÉDITOS`, "dim"),
   ];
 }
 
-function mystery(r, snap, st) {
-  if (r() < 0.25) return station(r, st);
-  const out = [step(r, pick(r, OPENERS), "mid")];
-  if (r() < 0.5) out.push(step(r, pick(r, DOUBTS)));
-  if (st.mystery !== NUMBERS && r() < 0.2) {
-    st.mystery = NUMBERS;
-    out.push(numbers(r));
-  } else {
-    const list = bodies(r, snap).filter((b) => b !== st.mystery);
-    const body = pick(r, list);
-    st.mystery = body;
-    out.push({ ...line(body, "fg", int(r, 3800, 5800), int(r, 10, 16)), haunt: true });
-  }
-  out.push(last(r, pick(r, CLOSERS), "dim"));
-  return out;
-}
-
-// Peso de cada secuencia (número, o función del momento); las que necesitan
-// datos solo cuando los hay. El misterio, raro de día y más de madrugada.
+// Peso de cada secuencia de ruido (número, o función del momento), cuándo
+// puede salir (snap, st, now) y, alguna, cuánto espera antes de repetirse
+// (solo con reloj). Los mensajes de fuera no están aquí: van por mensajes.js.
 const KINDS = [
-  // El misterio, más de madrugada y cuando todo está quieto.
-  [mystery, (s) => (night(s) ? 8 : 2) + (s.agents.length && !working(s) ? 2 : 0), () => true],
   [persistent, 4, (s) => s.agents.some(longWait)],
   [subprocess, 3, (s) => (s.subtasks ?? []).length > 0],
   [load, 1, (s) => s.agents.length > 0 && (working(s) >= 3 || working(s) === 0)],
@@ -306,35 +207,84 @@ const KINDS = [
   [ping, 3, (s) => s.agents.length > 0],
   [census, 1, () => true],
   [weak, 2, () => true],
-  [cipher, 2, () => true],
   [diag, 1, () => true],
   [progress, 4, () => true],
   [sweep, 3, () => true],
   [dump, 3, () => true],
   [relay, 2, (s) => s.spaces.length > 0],
+  [discovery, 3, () => true, 90 * 60e3],
 ];
 
-function choose(snap, r, kinds) {
-  const ok = kinds.filter(([, , when]) => when(snap)).map(([gen, w]) => [gen, typeof w === "function" ? w(snap) : w]);
+function choose(snap, r, st, now, kinds) {
+  const cooled = ([gen, , , wait]) => !wait || now == null || st.cool?.[gen.name] == null || now - st.cool[gen.name] >= wait;
+  const ok = kinds.filter((k) => k[2](snap, st, now) && cooled(k)).map(([gen, w, , wait]) => [gen, typeof w === "function" ? w(snap) : w, wait]);
   let x = r() * ok.reduce((n, [, w]) => n + w, 0);
-  for (const [gen, w] of ok) if ((x -= w) < 0) return gen;
-  return ok[0][0];
+  let pickd = ok[0];
+  for (const k of ok) if ((x -= k[1]) < 0) { pickd = k; break; }
+  if (pickd[2] && now != null) (st.cool ??= {})[pickd[0].name] = now;
+  return pickd[0];
 }
 
-/** Una ráfaga: una secuencia y, a veces, otra detrás si cabe en 6 líneas (más a
- *  menudo con muchos agentes trabajando). Un misterio va siempre solo.
+/** Una ráfaga. Con reloj (snap.now), primero lo que llega de fuera si toca
+ *  (mensajes.js:incoming: lo que estaba en camino, el tiempo, un hilo que
+ *  sigue o un mensaje nuevo); sin reloj, un mensaje suelto de vez en cuando.
+ *  Si no, ruido: una secuencia y, a veces, otra detrás si cabe en 6 líneas
+ *  (más a menudo con muchos agentes trabajando). Un mensaje va siempre solo y
+ *  sus líneas llevan `msg`: no se pierden si algo real las interrumpe.
  *  snap: { spaces: [nombre], agents: [{ address, label, status, mins, up }],
- *  subtasks?: [{ address, label, id, title, state }], hour?, minute? };
- *  st: { seq, mystery, station } guarda el número de paquete (solo sube), el
- *  último misterio y por qué parte va la estación. */
+ *  subtasks?: [{ address, label, id, title, state }], hour?, minute?, now? };
+ *  st: lo que recuerdan las transmisiones (loadState). Sobrevive a reinicios. */
 export function burst(snap, r, st) {
-  const first = choose(snap, r, KINDS);
-  const out = first(r, snap, st);
-  if (first !== mystery && r() < 0.3 + 0.1 * Math.min(3, working(snap))) {
-    const more = choose(snap, r, KINDS.filter(([gen]) => gen !== mystery))(r, snap, st);
-    if (out.length + more.length <= 6) out.push(...more);
+  const now = typeof snap.now === "number" ? snap.now : null;
+  const msg = now != null ? incoming(r, snap, st, now) : r() < messageChance(snap) ? message(r, snap, st, null) : null;
+  const out = msg ? msg.map((l) => ({ ...l, msg: true })) : compose(snap, r, st, now);
+  return finish(out, snap, st, r, now);
+}
+
+function compose(snap, r, st, now) {
+  const first = choose(snap, r, st, now, KINDS);
+  const out = first(r, snap, st, now);
+  if (r() < 0.3 + 0.1 * Math.min(3, working(snap))) {
+    // Sobre una copia: si no cabe, no ha pasado (ni hallazgo ni enfriamiento).
+    const next = JSON.parse(JSON.stringify(st));
+    const more = choose(snap, r, next, now, KINDS)(r, snap, next, now);
+    if (out.length + more.length <= 6) {
+      out.push(...more);
+      for (const k of Object.keys(st)) delete st[k];
+      Object.assign(st, next);
+    }
   }
   return out;
+}
+
+/** Lo que hay en el archivo de a bordo (la orden `archivo`): nave, créditos,
+ *  léxico, preguntas abiertas, hilos, bodega, viajeros… (mensajes.js:archive). */
+export const archiveLines = archive;
+
+const isObj = (x) => Boolean(x) && typeof x === "object" && !Array.isArray(x);
+
+/** El estado de burst a partir de lo guardado (shared de herdr), aunque venga
+ *  roto o de una versión anterior: lo que no se entiende se descarta. Los
+ *  paquetes saltan de 5 a 60 números, el tráfico que pasó con la ventana
+ *  cerrada; sin nada guardado, el primero es al azar. */
+export function loadState(saved, r) {
+  const s = isObj(saved) ? saved : {};
+  const seq = Number.isInteger(s.seq) && s.seq >= 0 ? s.seq : null;
+  return { seq: seq == null ? Math.floor(r() * 4000) : seq + int(r, 5, 60), ...loadMessages(s, r) };
+}
+
+/** Lo que se guarda del estado de burst: datos simples, listos para shared. */
+export function memoryOf(st) {
+  return JSON.parse(JSON.stringify(st));
+}
+
+/** Si hay que guardar ya: setShared repinta todos los roles, así que no por cada
+ *  paquete. Sí cuando cambia algo que se recuerda (palabra, hallazgo, hilo,
+ *  nota, respuesta, mensaje recibido) o cada `every` ms, para que el número siga. */
+export function shouldSave(prev, now, lastAt, at, every = 5 * 60e3) {
+  if (!prev) return true;
+  const { seq: _a, ...a } = prev, { seq: _b, ...b } = now;
+  return JSON.stringify(a) !== JSON.stringify(b) || (prev.seq !== now.seq && at - lastAt >= every);
 }
 
 /** Una sola línea: sin saltos ni espacios de más, y 160 caracteres como mucho. */
@@ -437,7 +387,7 @@ export function nodeLines(prev, now) {
   return out.slice(0, 3);
 }
 
-/** El historial que sale al pasar el ratón: las últimas cosas reales, la más
+/** El historial que sale al pasar el ratón por «>»: las últimas cosas reales, la más
  *  nueva arriba. `history`: [{ at (ms), text }]. Vacío, null. */
 export function historyText(history) {
   if (!history.length) return null;

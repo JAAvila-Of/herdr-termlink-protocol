@@ -56,6 +56,37 @@ test("choices: la orden exacta se ejecuta tal cual", () => {
   assert.deepEqual(choices("Distribución", {})[0].run, { cmd: "distribucion" });
 });
 
+test("choices: archivo enseña lo que recuerdan las transmisiones", () => {
+  assert.deepEqual(choices("archivo", {})[0].run, { cmd: "archivo" });
+  assert.deepEqual(choices("arch", {}).map((x) => x.text), ["archivo"]);
+});
+
+const asks = [
+  { id: "h1", from: "UBO", want: "sino", label: "SÍ O NO", options: ["sí", "no"] },
+  { id: "h2", from: "CONTROL DE PUERTO LISEL", want: "nombre", label: "UN NOMBRE", options: [] },
+];
+
+test("choices: responder sin nadie esperando lo dice y no envía nada", () => {
+  const c = choices("responder", {});
+  assert.equal(c.length, 1);
+  assert.equal(c[0].run, undefined);
+  assert.match(c[0].hint, /nadie espera/);
+  assert.deepEqual(choices("resp", {}).map((x) => x.text), ["responder …"]);
+});
+
+test("choices: responder ofrece lo que sugiere cada pregunta y envía lo escrito tal cual", () => {
+  assert.deepEqual(choices("responder", { asks }).map((x) => x.text), ["responder sí", "responder no", "responder …"]);
+  assert.deepEqual(choices("responder ", { asks })[0].run, { reply: { id: "h1", text: "sí" } });
+  const c = choices("responder Gaviota Azul", { asks });
+  assert.deepEqual(c.map((x) => x.run.reply), [{ id: "h1", text: "Gaviota Azul" }, { id: "h2", text: "Gaviota Azul" }]);
+  assert.equal(c[1].hint, "a control de puerto lisel · un nombre");
+  // Con lo que preguntaron, se ve al elegir.
+  const quoted = [{ ...asks[0], quote: "«¿TRATO?»" }];
+  assert.equal(choices("responder", { asks: quoted })[0].hint, "a ubo · sí o no · «¿TRATO?»");
+  // Lo empezado se completa con lo que casa.
+  assert.deepEqual(choices("responder s", { asks }).map((x) => x.text), ["responder s", "responder s", "responder sí"]);
+});
+
 test("choices: una orden que espera algo se completa con un espacio y no se ejecuta", () => {
   const c = choices("esc", { scenes: ["trabajo"] });
   assert.equal(c[0].complete, "escena ");

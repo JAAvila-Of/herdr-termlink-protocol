@@ -40,7 +40,7 @@ mano o con `--layout`, que pisa esas preferencias.
 Comprobaciones:
 
 ```sh
-cd mods/termlink-protocol && node --test test/dir.test.mjs test/live.test.mjs test/chatter.test.mjs test/demo.test.mjs test/mosaic.test.mjs test/place.test.mjs test/prompt.test.mjs
+cd mods/termlink-protocol && node --test test/dir.test.mjs test/live.test.mjs test/chatter.test.mjs test/demo.test.mjs test/mosaic.test.mjs test/place.test.mjs test/prompt.test.mjs test/lengua.test.mjs test/mensajes.test.mjs
 node --test tools/sync.test.mjs
 python mods/termlink-protocol/test/contrast.py themes/termlink-protocol.json themes/termlink-protocol-ambar.json themes/termlink-protocol-claro.json
 herdr-app check ~/.config/herdr-app/mods/termlink-protocol
@@ -48,7 +48,8 @@ herdr-app status        # "errors": [] tras guardar
 herdr-app shot x.png    # captura de la ventana
 ```
 
-Pasa los archivos de test uno a uno: `node --test test/` cuenta mal. Son 134.
+Pasa los archivos de test uno a uno: `node --test test/` cuenta mal. Son 173
+en el mod y 7 en `tools/sync.test.mjs`.
 
 ## MOSAICO y menú COLOCAR
 
@@ -91,6 +92,16 @@ Pasa los archivos de test uno a uno: `node --test test/` cuenta mal. Son 134.
   casillas por su cabecera. Sin eso, el monitor se abría vacío.
 - El bucle de `nextCommand` (`tree.js`) captura los errores de cada orden: una
   excepción sin capturar lo mataba y dejaba sin respuesta todas las teclas.
+- Lo mismo con la línea de comando (`cmd.js`): si algo lanza dentro de
+  `next()`, las ráfagas se paran para siempre y `herdr-app status` no informa
+  de nada. Pasó con dos métodos `remember` en la clase (el segundo tapó al
+  primero): mira que un método nuevo no repita nombre.
+- La cola de la línea de comando (`cmd.js`) tira lo inventado cuando entra algo
+  real (`push`, `announce`). Lo que pide la persona (las órdenes `archivo` y
+  `responder`) va marcado `keep` para sobrevivir, y los mensajes de fuera
+  (`msg`, de `mensajes.js`) también: si se perdieran, se perdería la pregunta
+  que piden contestar. Y `this.wait` se cancela con cada
+  interrupción: lo que no deba cancelarse va con `cx.timer.after`.
 
 ## Modo demo y capturas
 
@@ -108,8 +119,18 @@ Rehazlas cuando cambie el aspecto.
 
 ## Decisiones que conviene no deshacer
 
-- Lógica pura (sin imports de herdr) en `dir.js`, `live.js` y `chatter.js`,
-  con tests; los roles solo dibujan.
+- Lógica pura (sin imports de herdr) en `dir.js`, `live.js`, `chatter.js`,
+  `mensajes.js`, `lengua.js` y `lineas.js`, con tests; los roles solo dibujan.
+- Ruido de la máquina (`chatter.js`) y mensajes de fuera (`mensajes.js`) van
+  aparte (2026-12-20): el ruido sigue con silencios cortos; los mensajes
+  tienen su propio reloj (`gap`: rachas, silencios de horas, más de
+  madrugada) y un búfer para lo que llega con la ventana cerrada. No metas un
+  mensaje nuevo en los `KINDS` del ruido, que volvería a salir cada pocos
+  segundos. Los hilos (`THREADS`) siguen horas o días después y algunos piden
+  respuesta (orden `responder`, con plazo); la lengua ajena (`lengua.js`) se
+  genera desde `st.seed`, la misma semilla que el mundo (`world`): no cambies
+  el orden de las listas de raíces ni la generación sin pensar que la
+  lengua y lo aprendido de cada instalación cambiarían.
 - Toda etiqueta de agente es logo del harness + título (`agentEntry` en `dir.js`):
   `svg(icon)` teñido si `tint`, si no `image(icon)`. Ninguna pestaña tiene
   fila en DIRECTORIO, tampoco las que tienen nombre (2026-12-16): lo que importa

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rng, burst, eventLine, awayLine, reveal, typeDelay, pauseAfter, glitch, noiseFrames, latestActivity, dueActivity, ACTIVITY_GAP, AGENT_GAP, activityLine, nodeLines, historyText, STATION } from "../chatter.js";
+import { rng, burst, eventLine, awayLine, reveal, typeDelay, pauseAfter, glitch, noiseFrames, latestActivity, dueActivity, ACTIVITY_GAP, AGENT_GAP, activityLine, nodeLines, historyText, loadState, memoryOf, shouldSave, since } from "../chatter.js";
 
 const snap = {
   spaces: ["Tienda", "Docs", "Claude"],
@@ -104,7 +104,8 @@ test("frames: las líneas animadas traen fotogramas válidos y un ritmo", () => 
   const anim = all().filter((l) => l.frames);
   assert.ok(anim.length > 40, `animadas: ${anim.length}`);
   for (const l of anim) {
-    assert.ok(l.frames.length >= 4, l.text);
+    // La lengua ajena: glifos y una palabra por fotograma; con dos palabras, 3.
+    assert.ok(l.frames.length >= (l.remote ? 3 : 4), l.text);
     // Hasta 500 ms: la estación de números dicta despacio a propósito.
     assert.ok(l.every >= 30 && l.every <= 500, String(l.every));
     for (const f of l.frames) assert.ok(typeof f === "string" && f.length > 0 && f.length <= 90, f);
@@ -131,7 +132,8 @@ test("medidores: solo ▰▱, que la letra dibuja bien (▁▂▃ salen con huec
 });
 
 test("barrido y volcado: muchos fotogramas rápidos y un final que se queda", () => {
-  const fast = all().filter((l) => l.frames && l.every <= 90);
+  const fast = all().filter((l) => l.text === "BARRIDO DE FRECUENCIAS" || l.text === "VOLCANDO MEMORIA…");
+  for (const l of fast) assert.ok(l.every <= 90, String(l.every));
   assert.ok(fast.length > 5);
   for (const l of fast) assert.ok(l.frames.length >= 8);
   assert.ok(fast.some((l) => /ENGANCHADO|VOLCADO COMPLETO/.test(l.frames[l.frames.length - 1])));
@@ -145,70 +147,6 @@ test("glitch: cambia de 1 a 3 letras por basura, nunca los espacios", () => {
     const diff = [...txt].filter((ch, i) => ch !== g[i]).length;
     assert.ok(diff >= 1 && diff <= 3, String(diff));
     [...txt].forEach((ch, i) => { if (ch === " ") assert.equal(g[i], " "); });
-  }
-});
-
-// ---- mensajes misteriosos
-
-const MYST = /ORIGEN DESCONOCIDO|SIN IDENTIFICAR|NO REGISTRADA|ESTACIÓN 7/;
-const rate = (hour, n = 1500) => {
-  const st = { seq: 1 };
-  let hits = 0;
-  for (let s = 1; s <= n; s++) if (burst({ ...snap, hour }, rng(s), st).some((l) => MYST.test(l.text))) hits++;
-  return hits / n;
-};
-
-test("misterio: raro de día, bastante más de madrugada", () => {
-  const day = rate(15), night = rate(3);
-  assert.ok(day > 0.02 && day < 0.12, `día ${day}`);
-  assert.ok(night > day * 2, `noche ${night} vs día ${day}`);
-});
-
-const mysteries = (hour = 3, n = 1500) => {
-  const st = { seq: 1 };
-  const out = [];
-  for (let s = 1; s <= n; s++) {
-    const b = burst({ ...snap, hour }, rng(s), st);
-    if (b.some((l) => MYST.test(l.text))) out.push(b);
-  }
-  return out;
-};
-
-test("misterio: el mensaje tiembla (haunt), se descifra con rastro largo y se cierra", () => {
-  const ms = mysteries();
-  assert.ok(ms.length > 20);
-  for (const b of ms) {
-    assert.ok(b.some((l) => l.haunt), "algo debe temblar");
-    assert.ok(b.some((l) => (l.trail ?? 0) >= 10 || l.frames), "descifrado lento o cifras");
-    assert.match(b[b.length - 1].text, /CERRADA|BORRADO|PERDIDA|SILENCIO|REPITO|EMITIR|FRECUENCIA|\.\.\.|…/);
-  }
-  // Fuera de los misterios nada tiembla.
-  const st = { seq: 1 };
-  for (let s = 1; s <= 400; s++) {
-    const b = burst(snap, rng(s), st);
-    if (!b.some((l) => MYST.test(l.text))) assert.ok(b.every((l) => !l.haunt), b.map((l) => l.text).join(" | "));
-  }
-});
-
-test("misterio: a veces sabe cosas reales (hora, proyectos, terminales, cuántos agentes)", () => {
-  const text = mysteries().flat().map((l) => [l.text, ...(l.frames ?? [])].join(" ")).join("\n");
-  assert.match(text, /03:\d\d/);
-  assert.match(text, /TIENDA|DOCS|CLAUDE/);
-  assert.match(text, /t13|t8/);
-  assert.match(text, /CUENTO 3 AGENTES\. DEBERÍAN SER 2\./);
-});
-
-test("misterio: no repite el mismo mensaje dos veces seguidas", () => {
-  const bodies = mysteries(3, 3000).map((b) => b.find((l) => l.haunt)?.text).filter(Boolean);
-  for (let i = 1; i < bodies.length; i++) assert.notEqual(bodies[i], bodies[i - 1]);
-});
-
-test("misterio: la estación de números dicta cifras una a una", () => {
-  const nums = mysteries().flat().filter((l) => l.frames && /^\d( · \d)*$/.test(l.frames[0]));
-  assert.ok(nums.length > 0, "debería salir alguna");
-  for (const l of nums) {
-    for (let i = 1; i < l.frames.length - 1; i++) assert.ok(l.frames[i].startsWith(l.frames[i - 1]), l.frames.join(" | "));
-    assert.ok(l.every >= 150);
   }
 });
 
@@ -338,21 +276,88 @@ test("pauseAfter: con mucha carga, silencios cortos; sin nadie trabajando, largo
   }
 });
 
-test("misterio: sabe cuánto lleva un agente en línea", () => {
-  const sn = { ...snap, agents: [{ address: "t9", label: "Docs · Guía", status: "working", mins: 3, up: 200 }] };
-  const texts = mysteries(3, 3000).flat().map((l) => l.text);
-  assert.ok(lines({ ...sn, hour: 3 }, 3000).some((l) => l.text === "«t9 LLEVA 3 H EN LÍNEA. NO HA DORMIDO»" || l.text === "«DOCS · GUÍA NO DESCANSA. ¿Y TÚ?»"));
-  assert.ok(texts.every((t) => !/LLEVA \d+ H EN LÍNEA/.test(t)), "sin agentes despiertos tanto, no");
+// ---- con reloj: ruido y mensajes de fuera (estos, en test/mensajes.test.mjs)
+
+const T0 = new Date(2026, 11, 17, 10, 0).getTime();
+const MIN = 60e3;
+
+/** Ráfagas con reloj: una cada `every` ms desde T0. [{ now, lines }] */
+const clock = (n, { st = loadState(null, rng(1)), every = 30e3, sn = snap } = {}) => {
+  const out = [];
+  for (let k = 1; k <= n; k++) {
+    const now = T0 + k * every;
+    out.push({ now, lines: burst({ ...sn, now }, rng(k), st) });
+  }
+  return out;
+};
+
+test("con reloj: casi todo es ruido; un mensaje de fuera va solo y marcado msg", () => {
+  const runs = clock(4000, { every: 12e3 });
+  const msgs = runs.filter(({ lines: b }) => b.some((l) => l.msg));
+  for (const { lines: b } of msgs) assert.ok(b.every((l) => l.msg), b.map((l) => l.text).join(" | "));
+  // Unas 13 h de ráfagas cada 12 s: miles de ruido y unas decenas de mensajes.
+  assert.ok(msgs.length > 8 && msgs.length < runs.length / 20, `mensajes: ${msgs.length} de ${runs.length}`);
+  const noise = runs.filter(({ lines: b }) => !b.some((l) => l.msg)).flatMap(({ lines: b }) => b).map((l) => l.text).join("\n");
+  assert.doesNotMatch(noise, /LENGUA AJENA|ORIGEN DESCONOCIDO|NOTA |BALIZA|BOLETÍN|PARA RESPONDER/);
 });
 
-test("estación 7: emite por entregas, en orden, y vuelve a empezar", () => {
-  const st = { seq: 1 };
-  const parts = [];
-  for (let k = 1; k <= 20000 && parts.length < STATION.length + 2; k++) {
-    for (const l of burst({ ...snap, hour: 3 }, rng(k), st)) if (STATION.includes(l.text)) parts.push(l.text);
+test("loadState y memoryOf: todo lo que se recuerda vuelve igual tras un reinicio", () => {
+  const st = loadState(null, rng(3));
+  clock(6000, { st, every: MIN });
+  const back = loadState(JSON.parse(JSON.stringify(memoryOf(st))), rng(4));
+  for (const k of ["seed", "learned", "seen", "guess", "names", "threads", "closed", "cast", "pending", "cool", "storm", "found", "station", "credits", "inbox", "hold"]) assert.deepEqual(back[k], st[k], k);
+  assert.ok(back.seq > st.seq, "los paquetes saltan");
+  assert.ok(st.found > 0 && st.learned.length > 0, "algo pasó");
+});
+
+test("ruido: con la red cargada lo que llega de lejos llega algo roto; lo local, nunca", () => {
+  const busy = { ...snap, agents: ["t1", "t2", "t3"].map((a) => ({ address: a, label: a, status: "working", mins: 1 })) };
+  const ls = lines(busy, 2000);
+  assert.ok(ls.some((l) => l.remote && /[░▒]/.test(l.text)));
+  assert.ok(ls.every((l) => l.remote || !/[░▒]/.test(l.text)));
+  assert.ok(lines(snap, 2000).every((l) => !/[░▒]/.test(l.text)), "con uno trabajando, limpio");
+});
+
+test("con reloj: las ráfagas siguen siendo de 1 a 6 líneas válidas", () => {
+  for (const { lines: b } of clock(3000, { every: 40e3 })) {
+    assert.ok(b.length >= 1 && b.length <= 6);
+    for (const l of b) {
+      assert.ok(l.text.length > 0 && l.text.length <= 90, l.text);
+      assert.ok(["fg", "mid", "dim", "blocked"].includes(l.tone));
+      assert.ok(l.hold >= 400);
+    }
   }
-  assert.deepEqual(parts.slice(0, STATION.length), STATION);
-  assert.equal(parts[STATION.length], STATION[0]);
+});
+
+test("descubrimientos: escaneo, nombre inventado y número de archivo que solo sube", () => {
+  const ls = all(1500);
+  const found = ls.filter((l) => /^NUEVO DESCUBRIMIENTO · (SISTEMA|PLANETA|LUNA|FLORA|FAUNA|MINERAL) «.+»$/.test(l.text));
+  assert.ok(found.length > 10);
+  const nums = ls.map((l) => l.text.match(/ARCHIVO · Nº (\d{4})/)?.[1]).filter(Boolean).map(Number);
+  for (let i = 1; i < nums.length; i++) assert.equal(nums[i], nums[i - 1] + 1);
+});
+
+test("descubrimientos: nunca dos con el mismo nombre", () => {
+  const names = all(4000).map((l) => l.text.match(/^NUEVO DESCUBRIMIENTO · \w+ «(.+)»$/)?.[1]).filter(Boolean);
+  assert.ok(names.length > 30);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test("shouldSave: la primera vez y con cambios que importan, sí; por cada paquete, no", () => {
+  const a = memoryOf({ seq: 10, learned: ["n:VIAJERO"] });
+  assert.ok(shouldSave(null, a, 0, 0));
+  assert.ok(!shouldSave(a, { ...a, seq: 11 }, 0, 60e3), "solo avanzó el paquete");
+  assert.ok(shouldSave(a, { ...a, seq: 11 }, 0, 5 * 60e3), "pero cada 5 min, sí");
+  assert.ok(shouldSave(a, { ...a, learned: ["n:VIAJERO", "n:SEÑAL"] }, 0, 1));
+  assert.ok(shouldSave(a, { ...a, found: 1 }, 0, 1));
+  assert.ok(!shouldSave(a, { ...a }, 0, 10 * 60e3), "nada cambió");
+});
+
+test("since: minutos, horas o días", () => {
+  assert.equal(since(20e3), "HACE 1 MIN");
+  assert.equal(since(45 * MIN), "HACE 45 MIN");
+  assert.equal(since(5 * 60 * MIN), "HACE 5 H");
+  assert.equal(since(3 * 24 * 60 * MIN), "HACE 3 DÍAS");
 });
 
 test("nodeLines: terminales nuevas y desconectadas, 3 como mucho", () => {

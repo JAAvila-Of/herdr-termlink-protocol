@@ -17,6 +17,7 @@ import { noiseFrames, rng } from "./chatter.js";
 
 const RH = 22;        // alto de fila del árbol
 const SEP = 7;        // alto de la línea entre pestañas sin nombre
+const GAP = 8;        // hueco entre un proyecto y el siguiente
 const ICON = 14;      // logo del harness
 const LOG_MAX = 5;
 const LIVE_ROWS = 6;  // filas visibles de EN CURSO; el resto con scroll
@@ -122,6 +123,7 @@ export default class Tree {
     let sel = -1;
     spaces().forEach((s, i) => {
       const open = isOpen(this.open, s.id, s.active);
+      if (i > 0) out.push({ key: `gap-${s.id}`, gap: true });
       out.push({
         key: `s-${s.id}`, addr: hex(i), branch: open ? "▼ " : "▶ ", label: s.name,
         tone: s.active ? "fg" : "mid", status: foldedStatus(s, open),
@@ -165,7 +167,8 @@ export default class Tree {
     const lines = rows.map((r, i) => {
       const on = i === sel;
       if (i === sel) barTop = top;
-      top += r.sep ? SEP : RH;
+      top += r.gap ? GAP : r.sep ? SEP : RH;
+      if (r.gap) return div().id(r.key).h(GAP);
       if (r.sep) {
         // Línea tenue entre dos pestañas sin nombre.
         return h_flex().id(r.key).h(SEP).pl(24).pr(4).items_center()

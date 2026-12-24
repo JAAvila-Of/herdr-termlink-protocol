@@ -127,6 +127,8 @@ y 10 px entre sus bloques. De arriba abajo:
     está desplegado o `▶ ` si no, y su nombre. El activo va en color encendido y
     los demás en secundario. Un proyecto plegado lleva al final su estado más
     urgente: `[TRAB...]`, `[BLOQ]` o `[HECHO]` (si está en reposo, nada).
+    Entre un proyecto y el siguiente (con sus terminales) hay un hueco de
+    8 px, para distinguirlos de un vistazo.
   - De entrada solo está desplegado el proyecto activo; un clic en la fila de
     cualquier proyecto lo despliega o lo pliega, sin seleccionarlo.
   - Las pestañas no tienen fila, tampoco las que tienen nombre: lo que cuenta es

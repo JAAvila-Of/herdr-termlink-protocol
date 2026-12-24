@@ -43,7 +43,7 @@ export default class Monitor {
       .child(btn("mon-next", "[►]", tip("Siguiente en curso", "termlink-protocol.next"), () => stepMonitor(1)))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_1().min_w(0).truncate().child(who.text))
-      .when(Boolean(a?.status), (el) => el.child(statusTag(a.status)))
+      .when(Boolean(a?.status), (el) => el.child(statusTag(a.status, { ask: a.asking })))
       .when(Boolean(a), (el) => el.child(btn("mon-pin", "[*]", tip(a.pinned ? "Soltar" : "Fijar: siempre a la vista", "termlink-protocol.fijar"),
         () => pin({ terminal: a.address, pinned: !a.pinned })).when(a.pinned, (b) => b.text_color(c.fg))))
       .when(Boolean(addr), (el) => el.child(btn("mon-go", "[IR]", tip("Ir a su panel", "termlink-protocol.ir"), goToMonitored)))

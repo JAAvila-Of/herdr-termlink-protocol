@@ -405,7 +405,7 @@ Con un rol desconocido dibuja
     (`icons/claude.svg`, `codex.svg`, `pi.svg`, `shell.svg`).
 - `test/`: `dir.test.mjs`, `live.test.mjs`, `chatter.test.mjs`,
   `demo.test.mjs`, `mosaic.test.mjs`, `place.test.mjs`, `prompt.test.mjs`,
-  `lengua.test.mjs` y `mensajes.test.mjs` (173 pruebas). Uno de ellos carga
+  `lengua.test.mjs` y `mensajes.test.mjs` (175 pruebas). Uno de ellos carga
   `layouts/termlink-protocol.json`, abre el mosaico con 6 casillas y exige
   `depth({ layout }) <= 16`. `contrast.py <tema.json>…` exige, contra el
   fondo, texto ≥ 10:1, `muted` y `ansi[8]` ≥ 7:1, `dim` ≥ 4.5:1 y

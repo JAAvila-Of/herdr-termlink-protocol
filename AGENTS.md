@@ -48,7 +48,7 @@ herdr-app status        # "errors": [] tras guardar
 herdr-app shot x.png    # captura de la ventana
 ```
 
-Pasa los archivos de test uno a uno: `node --test test/` cuenta mal. Son 173
+Pasa los archivos de test uno a uno: `node --test test/` cuenta mal. Son 175
 en el mod y 7 en `tools/sync.test.mjs`.
 
 ## MOSAICO y menú COLOCAR
@@ -157,6 +157,13 @@ Rehazlas cuando cambie el aspecto.
   exige), Ctrl+Shift+R al agente que espera (`esperando` y
   `atenderTarget` en `live.js`). herdr ya suena y avisa cuando un agente se
   bloquea o termina (`settings.json` → `sounds`): el layout no lo duplica.
+- Preguntas de Codex (2026-12-24): con `request_user_input_async` pregunta y sigue
+  trabajando, y reporta `working` hasta que se para. La señal es el título, que
+  empieza por `[ ! ] Action Required` mientras hay una pregunta abierta
+  (`withAsk` en `dir.js`, aplicado en `world.js`). Depende de que `activity` siga
+  en `tui.terminal_title` de Codex, como viene de serie. Aquí sí avisa el layout
+  (`kit.js:askNotice`), porque herdr no lo sabe. No leas los registros de sesión:
+  se probó, y es más lento, solo local y no se entera de las preguntas saltadas.
 - Animaciones con las nativas de herdr (`.frames`, `.loop`): no redibujan la
   barra en cada paso. Pásalas por `blink()` y `frames()` de `kit.js`, nunca
   directas: así respetan el modo calma (`calm()`, opción `calma` del layout en

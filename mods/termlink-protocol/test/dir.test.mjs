@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { paneEntry, paneHead, spaceRows, agentEntry, foldedStatus, spaceStatus, streamPace, isOpen, toggleOpen } from "../dir.js";
+import { paneEntry, paneHead, spaceRows, agentEntry, foldedStatus, spaceStatus, streamPace, isOpen, toggleOpen, withAsk, spaceWithAsk } from "../dir.js";
 
 const claude = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false, shell: false };
 const pwsh = { key: "shell", name: "pwsh", icon: "icons/shell.svg", tint: true, shell: true };
@@ -118,4 +118,23 @@ test("streamPace: quieta sin trabajo, más rápida con más agentes, roja con un
   assert.ok(three.period >= 50);
   assert.deepEqual(streamPace(ag("blocked", "idle")).alert, true);
   assert.ok(streamPace(ag("blocked")).period != null, "con un bloqueo también corre");
+});
+
+test("Codex que pregunta sin pararse cuenta como bloqueado; lo demás no cambia", () => {
+  const cx = (title, status = "working", key = "codex") => ({ status, title, tab: "x", program: { key, name: key, icon: "i.svg" } });
+  for (const t of ["[ ! ] Action Required | Migrar | web", "[ . ] Action Required | Migrar | web", "[ ! ] Action Required"]) {
+    assert.deepEqual([withAsk(cx(t)).status, withAsk(cx(t)).asking], ["blocked", true], t);
+  }
+  for (const a of [cx("⠹ Migrar | web"), cx("Action Required en el login | web"), cx("[ ! ] Action Required | Migrar", "blocked"), cx("[ ! ] Action Required | Migrar", "working", "claude")]) {
+    assert.equal(withAsk(a), a, a.title);
+  }
+  // El parpadeo del título no llega al nombre.
+  assert.equal(paneEntry(cx("[ . ] Action Required | Migrar | web")).text, "Migrar | web");
+  assert.equal(paneEntry(cx("[ ! ] Action Required")).text, "codex");
+});
+
+test("un proyecto plegado enseña la pregunta de una de sus terminales", () => {
+  const s = { status: "working", tabs: [{ id: "x" }] };
+  assert.deepEqual(spaceWithAsk(s, [{ tab: "x", asking: true }]), { ...s, status: "blocked", asking: true });
+  assert.equal(spaceWithAsk(s, [{ tab: "y", asking: true }]), s);
 });

@@ -5,6 +5,24 @@
 // proyecto y una línea tenue separa una pestaña de la siguiente. Cada terminal
 // se ve como logo del harness más su título.
 
+// Codex puede preguntar sin pararse: sigue trabajando y así lo reporta, pero
+// mientras la pregunta está abierta su título es «[ ! ] Action Required | …».
+const ASKING = /^[^\p{L}\p{N}]*Action Required(?: \| |$)/u;
+
+/** Un agente o panel de Codex que trabaja con una pregunta abierta cuenta como
+ *  bloqueado (alguien te espera), con `asking` para que la etiqueta diga [PREG]. */
+export function withAsk(x) {
+  const codex = x?.program?.key === "codex" || x?.app === "codex";
+  return codex && x.status === "working" && ASKING.test(x.title ?? "") ? { ...x, status: "blocked", asking: true } : x;
+}
+
+/** Un proyecto con alguna pregunta entre sus paneles (ya pasados por withAsk). */
+export function spaceWithAsk(space, panes) {
+  if (space.status === "blocked") return space;
+  const tabs = new Set(space.tabs.map((t) => t.id));
+  return panes.some((p) => p.asking && tabs.has(p.tab)) ? { ...space, status: "blocked", asking: true } : space;
+}
+
 /** Logo y texto de un panel. Sin logo, el texto conserva el nombre del programa. */
 export function paneEntry(p) {
   const prog = p.program ?? {};
@@ -13,7 +31,7 @@ export function paneEntry(p) {
   if (p.name) return { icon, tint, text: p.name };
   const base = prog.name || prog.key || p.app || "terminal";
   // Los agentes anteponen un indicador (✳, ⠂...) al título: fuera.
-  const title = (p.title ?? "").replace(/^[^\p{L}\p{N}~/\\.]+/u, "").trim();
+  const title = (p.title ?? "").replace(ASKING, "").replace(/^[^\p{L}\p{N}~/\\.]+/u, "").trim();
   if (!title || prog.shell || title === prog.name) return { icon, tint, text: base };
   return { icon, tint, text: icon ? title : `${base} · ${title}` };
 }

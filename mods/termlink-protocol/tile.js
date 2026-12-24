@@ -53,7 +53,7 @@ export default class Tile {
       })
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_1().min_w(0).truncate().child(who.text))
-      .when(Boolean(a?.status), (el) => el.child(statusTag(a.status, on && a.status !== "blocked" ? { color: c.inv } : {})))
+      .when(Boolean(a?.status), (el) => el.child(statusTag(a.status, { ask: a.asking, ...(on && a.status !== "blocked" ? { color: c.inv } : {}) })))
       .child(btn(`tile-go-${addr}`, "[IR]", "Ir a su panel (cierra el mosaico)", () => goFromMosaic(addr)))
       .child(btn(`tile-x-${addr}`, "[X]", "Quitar del mosaico", () => dropFromMosaic(addr)));
   }

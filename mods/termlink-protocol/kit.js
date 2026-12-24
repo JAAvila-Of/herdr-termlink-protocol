@@ -3,7 +3,7 @@
 import { div } from "gpui-kit";
 import { theme, settings, playSound, checking, layout, layoutOptions, shared, setShared, run, keys, notify, openOverlay, panes as hPanes, spaces as hSpaces, window as appWindow } from "herdr";
 import { agents, focused, toggleDemo, demoOn, spaces as wSpaces, panes as wPanes } from "./world.js";
-import { paneEntry } from "./dir.js";
+import { paneEntry, agentEntry } from "./dir.js";
 import { choices, targets } from "./prompt.js";
 import { withMosaic, mosaicAgents, mosaicState, dropSlot, setSlot, withShape, saveScene, placeInSlot, SHAPES } from "./mosaic.js";
 import { placingStep, fingerprints, matchScene, restoreMosaic, unparkMosaic } from "./place.js";
@@ -68,11 +68,12 @@ export function frames(el, list, ms) {
   return calm() ? el.child(list[0]) : el.frames(list, ms);
 }
 
-/** [TRAB...] animado, [BLOQ] parpadeando, el resto fijo. Animaciones nativas. */
+/** [TRAB...] animado, [BLOQ] parpadeando ([PREG] con `ask`: pregunta sin haberse
+ *  parado), el resto fijo. Animaciones nativas. */
 export function statusTag(status, o = {}) {
   if (!status) return div();
   const c = C();
-  const word = o.long ? LONG[status] : WORD[status];
+  const word = o.ask ? (o.long ? "PREGUNTA" : "PREG") : o.long ? LONG[status] : WORD[status];
   if (status === "working") {
     const f = ["", ".", "..", "..."].map((d) => `[${word}${d}]${" ".repeat(3 - d.length)}`);
     return frames(div().flex_none().whitespace_nowrap().text_color(o.color ?? c.fg), f, 350);
@@ -89,6 +90,14 @@ export function sound(name) {
   if (checking()) return;
   if (settings()?.sounds?.enabled === false) return;
   playSound(`${ASSETS}/sounds/${name}.mp3`);
+}
+
+/** Aviso y sonido de una pregunta de Codex, salvo si la tienes delante: herdr
+ *  avisa de los bloqueos que conoce, y para él ese agente sigue trabajando. */
+export function askNotice(a) {
+  if (checking() || demoOn() || (a.focused && appWindow()?.active)) return;
+  notify({ title: agentEntry(a).text, body: "Te pregunta algo y sigue trabajando.", level: "warning", timeout: 8000, icon: a.program?.icon ?? undefined, action: { name: "agent.focus", args: { terminal: a.address } } });
+  if (settings()?.sounds?.enabled !== false) playSound("blocked");
 }
 
 /** Un control dentro de una barra que arrastra la ventana: la pulsación es suya. */

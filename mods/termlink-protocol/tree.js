@@ -10,7 +10,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run, openOverlay, checking, nextCommand } from "herdr";
 import { spaces, panes, agents, focused, demoOn, demo } from "./world.js";
-import { ASSETS, C, root, statusTag, sound, hex, narrow, toggleRail, visible, monitorAddr, showMonitor, onBoot, monitorCommand, paper, calm, blink, frames, goToTarget, goToAgent, mosaicOpen, mosaicParked, openSlotPicker } from "./kit.js";
+import { ASSETS, C, root, statusTag, sound, hex, narrow, toggleRail, visible, monitorAddr, showMonitor, onBoot, monitorCommand, paper, calm, blink, frames, goToTarget, goToAgent, askNotice, mosaicOpen, mosaicParked, openSlotPicker } from "./kit.js";
 import { enCurso, fijados, nextSince, ago, agentName, rowClick } from "./live.js";
 import { spaceRows, agentEntry, foldedStatus, spaceStatus, streamPace, isOpen, toggleOpen } from "./dir.js";
 import { noiseFrames, rng } from "./chatter.js";
@@ -93,6 +93,7 @@ export default class Tree {
       if (before === a.status) continue;
       const who = this.names.get(addr);
       if (before === undefined) this.push(cx, who, "conectado", "mid");
+      else if (a.asking) { this.push(cx, who, "PREGUNTA.", "blocked"); cx.timer.after(0, () => askNotice(a)); }
       else if (a.status === "blocked") this.push(cx, who, "ACCESO DENEGADO.", "blocked");
       else if (a.status === "done") this.push(cx, who, "HECHO.", "fg");
       else if (a.status === "working" && before !== "working") this.push(cx, who, "trabajando", "mid");
@@ -126,7 +127,7 @@ export default class Tree {
       if (i > 0) out.push({ key: `gap-${s.id}`, gap: true });
       out.push({
         key: `s-${s.id}`, addr: hex(i), branch: open ? "▼ " : "▶ ", label: s.name,
-        tone: s.active ? "fg" : "mid", status: foldedStatus(s, open),
+        tone: s.active ? "fg" : "mid", status: foldedStatus(s, open), ask: s.asking,
         click: fold(s.id, s.active),
       });
       if (!open) return;
@@ -137,7 +138,7 @@ export default class Tree {
         const p = r.pane;
         out.push({
           key: `p-${p.pane}`, branch: r.branch, label: r.text, icon: r.icon, tint: r.tint,
-          tone: s.active && t.active ? "fg" : "mid", status: p.status,
+          tone: s.active && t.active ? "fg" : "mid", status: p.status, ask: p.asking,
           // Con el mosaico abierto y la terminal fuera de él, lo guarda y la abre.
           click: () => goToTarget({ tab: t.id, pane: p.pane, terminal: p.terminal }),
           terminal: p.terminal,
@@ -188,7 +189,7 @@ export default class Tree {
         .when(Boolean(r.icon), (el) => el.child(div().flex_none().mr(6).flex().items_center().child(logo(r.icon, r.tint, on ? c.inv : tone(r, false)))))
         .child(div().flex_1().min_w(0).truncate().child(r.label))
         .when(Boolean(r.mark), (el) => el.child(blink(div().flex_none().ml(6).text_color(on ? c.inv : c.blocked)).child(r.mark)))
-        .when(Boolean(r.status), (el) => el.child(div().flex_none().ml(6).child(statusTag(r.status, on ? { color: c.inv } : {}))))
+        .when(Boolean(r.status), (el) => el.child(div().flex_none().ml(6).child(statusTag(r.status, { ask: r.ask, ...(on ? { color: c.inv } : {}) }))))
         .when(slots && Boolean(r.terminal) && this.hoverRow === r.key, (el) => el.child(div().id(`slot-${r.key}`).flex_none().ml(6)
           .text_color(on ? c.inv : c.mid).hover((st) => st.text_color(on ? c.inv : c.fg)).tooltip("Elegir en qué casilla del mosaico va")
           .on_click((_e, cx) => { cx.stop_propagation(); sound("tick"); openSlotPicker(r.terminal); }).child(slotIcon())));
@@ -245,7 +246,7 @@ export default class Tree {
       }))
       .when(Boolean(who.icon), (el) => el.child(logo(who.icon, who.tint, ink)))
       .child(div().flex_1().min_w(0).truncate().child(who.text))
-      .child(statusTag(a.status, { color: a.status === "blocked" && !on ? undefined : ink }))
+      .child(statusTag(a.status, { ask: a.asking, color: a.status === "blocked" && !on ? undefined : ink }))
       .when(slots && this.hoverRow === key, (el) => el.child(div().id(`slot-${key}`).flex_none()
         .text_color(on ? c.inv : c.mid).hover((st) => st.text_color(on ? c.inv : c.fg)).tooltip("Elegir en qué casilla del mosaico va")
         .on_click((_e, cx) => { cx.stop_propagation(); sound("tick"); openSlotPicker(a.address); }).child(slotIcon())))
@@ -314,7 +315,7 @@ export default class Tree {
       .children(spaces().map((s) => {
         const st = spaceStatus(s), initials = s.name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "··";
         const label = st ? h_flex().gap(1).items_center().child(initials).child(glyph(st, s.active)) : initials;
-        return cell(`r-${s.id}`, label, st ? `${s.name} · ${STATE[st]}` : s.name, () => go("space.select", { id: s.id }), s.active);
+        return cell(`r-${s.id}`, label, st ? `${s.name} · ${s.asking ? "pregunta" : STATE[st]}` : s.name, () => go("space.select", { id: s.id }), s.active);
       }))
       .child(sep())
       .children(agents().map((a) => cell(`ra-${a.address}`, glyph(a.status, a.focused), agentName(a), () => goToAgent(a.address), a.focused)))

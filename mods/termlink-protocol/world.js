@@ -4,6 +4,7 @@
 
 import { spaces as realSpaces, panes as realPanes, agents as realAgents, focused as realFocused, terminals as realTerminals, shared, setShared } from "herdr";
 import { demoWorld, demoPane } from "./demo.js";
+import { withAsk, spaceWithAsk } from "./dir.js";
 
 const KEY = "termlink-protocol.demo";
 
@@ -18,9 +19,21 @@ export function demo() {
   return cache;
 }
 
-export const spaces = () => (demoOn() ? demo().spaces : realSpaces());
-export const panes = () => (demoOn() ? demo().panes : realPanes());
-export const agents = () => (demoOn() ? demo().agents : realAgents());
+// Con withAsk (dir.js) una pregunta de Codex cuenta como bloqueo. El `since` de
+// herdr es de cuando empezó a trabajar: aquí se apunta cuándo se vio la pregunta.
+const askedAt = new Map();
+const panesWithAsks = () => realPanes().map(withAsk);
+const spacesWithAsks = () => { const ps = panesWithAsks(); return realSpaces().map((s) => spaceWithAsk(s, ps)); };
+const agentsWithAsks = () => realAgents().map((real) => {
+  const a = withAsk(real);
+  if (!a.asking) { askedAt.delete(a.address); return a; }
+  if (!askedAt.has(a.address)) askedAt.set(a.address, Date.now());
+  return { ...a, since: askedAt.get(a.address) };
+});
+
+export const spaces = () => (demoOn() ? demo().spaces : spacesWithAsks());
+export const panes = () => (demoOn() ? demo().panes : panesWithAsks());
+export const agents = () => (demoOn() ? demo().agents : agentsWithAsks());
 export const focused = () => (demoOn() ? demo().focused : realFocused());
 
 /** Lo que herdr sabe de cada terminal y no está en agents(): cuándo se abrió
@@ -40,7 +53,8 @@ export const reports = () => (demoOn() ? demo().reports : realTerminals()
 /** La cabecera de un panel real: en modo demo, con la carpeta, rama y estado del
  *  panel de ejemplo del mismo nombre, para que encaje con la barra lateral. */
 export function paneView(p) {
-  if (!p || !demoOn()) return p;
+  if (!p) return p;
+  if (!demoOn()) return withAsk(p);
   const d = demoPane(demo(), p.name);
   return d ? { ...p, cwd: d.cwd, branch: d.branch, status: d.status } : p;
 }

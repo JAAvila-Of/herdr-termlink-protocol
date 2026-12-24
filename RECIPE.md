@@ -240,6 +240,7 @@ monitor; las cabeceras de panel usan la palabra larga):
 |---|---|---|
 | trabajando (`working`) | `[TRAB...]` / `[TRABAJANDO...]` | color encendido; los puntos cuentan `` → `.` → `..` → `...` cada 350 ms |
 | bloqueado (`blocked`) | `[BLOQ]` / `[BLOQUEADO]` | rojo, parpadea entre 15 % y 100 % de opacidad cada 900 ms |
+| pregunta (Codex) | `[PREG]` / `[PREGUNTA]` | como bloqueado, y cuenta como tal en todas partes. Codex puede preguntar sin pararse: reporta `working`, pero su título empieza por `[ ! ] Action Required` |
 | terminado (`done`) | `[HECHO]` | color encendido y fijo. Herdr lo pasa a inactivo cuando lo miras, y verlo en el monitor cuenta como mirarlo |
 | inactivo (`idle`) | `[--]` / `[INACTIVO]` | color apagado |
 
@@ -709,7 +710,7 @@ en [docs/receta-detalle.md](docs/receta-detalle.md).
 - `cd mods/termlink-protocol && node --test test/dir.test.mjs test/live.test.mjs
   test/chatter.test.mjs test/demo.test.mjs test/mosaic.test.mjs
   test/place.test.mjs test/prompt.test.mjs test/lengua.test.mjs
-  test/mensajes.test.mjs` pasa las 173 pruebas (de uno en
+  test/mensajes.test.mjs` pasa las 175 pruebas (de uno en
   uno, porque `node --test test/` cuenta mal). Desde la raíz, `node --test
   tools/sync.test.mjs` pasa las 7. `python mods/termlink-protocol/test/contrast.py
   themes/termlink-protocol.json themes/termlink-protocol-ambar.json themes/termlink-protocol-claro.json`
@@ -726,6 +727,9 @@ en [docs/receta-detalle.md](docs/receta-detalle.md).
 - Un agente bloqueado pone `[BLOQ]` rojo parpadeando, el contador `BLOQUEADOS`
   en rojo, el flujo en rojo, `ACCESO DENEGADO.` en el REGISTRO y `ALERTA ▸ …`
   en la línea de comando.
+- Un Codex que pregunta y sigue trabajando pone `[PREG]` rojo, suma en
+  `BLOQUEADOS`, deja `PREGUNTA.` en el REGISTRO y lanza un aviso con sonido.
+  Al contestar o saltar la pregunta, vuelve a `[TRAB...]`.
 - Un proyecto plegado con un agente trabajando muestra `[TRAB...]` en su fila.
 - Un clic en un proyecto que no es el activo lo despliega sin cambiar de
   proyecto, y otro lo pliega; lo mismo con el activo. Con una pestaña dividida

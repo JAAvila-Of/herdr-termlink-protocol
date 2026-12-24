@@ -37,7 +37,7 @@ export default class PaneHead {
       .child(div().id(`pt-${id}`).flex_shrink(1).min_w(0).max_w(560).truncate().when(Boolean(where), (el) => el.tooltip(where)).child(who.text))
       .when(p.zoomed, (el) => el.child(div().flex_none().text_color(c.dim).child("[ZOOM]")))
       .child(div().flex_1().h(1).bg(on ? c.fg : c.line).opacity(on ? 0.6 : 1))
-      .when(Boolean(p.status), (el) => el.child(statusTag(p.status, { color: p.status === "blocked" ? undefined : col })))
+      .when(Boolean(p.status), (el) => el.child(statusTag(p.status, { ask: p.asking, color: p.status === "blocked" ? undefined : col })))
       // Con foco siempre a la vista; en los demás paneles, al pasar el ratón.
       .when(on || this.hover, (el) => el
         .child(div().id(`add-${id}`).px(2).text_color(c.dim).cursor_pointer().hover((s) => s.text_color(c.fg))
